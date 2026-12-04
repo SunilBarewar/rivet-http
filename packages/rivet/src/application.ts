@@ -22,11 +22,18 @@ const defaultErrorHandler: ErrorHandler = (error, req, res) => {
   });
 };
 
+const defaultNotFoundHandler: RouteHander = (req, res) => {
+  res.status(404).json({
+    message: `Path ${req.url} not found`,
+  });
+};
+
 export class Application {
   private server: Server;
   private routes: Array<Route> = [];
   private middlewares: Array<MiddlewareHandler> = [];
   private errorHandler: ErrorHandler = defaultErrorHandler;
+  private notFoundHandler: RouteHander = defaultNotFoundHandler;
 
   constructor() {
     this.server = createServer(this.handleRequest.bind(this));
@@ -39,14 +46,15 @@ export class Application {
 
     const route = this.routes.find((r) => r.path === path && r.method === method);
 
+    const response = new Response(res);
+
     if (!route) {
-      res.writeHead(404, 'Route not found');
-      res.end();
+      this.notFoundHandler(req, response);
       return;
     }
 
     const middlewares = this.middlewares;
-    const response = new Response(res);
+
     let index = 0;
 
     const handleError = (error: unknown) => {
@@ -90,6 +98,10 @@ export class Application {
 
   public addMiddleware(handler: MiddlewareHandler) {
     this.middlewares.push(handler);
+  }
+
+  public addNotFoundHandler(handler: RouteHander) {
+    this.notFoundHandler = handler;
   }
 
   public get(path: string, handler: RouteHander) {
