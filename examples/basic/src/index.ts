@@ -15,9 +15,7 @@ app.get('/users', (req, res) => {
 });
 
 app.post('/users', (req, res) => {
-  res.status(200).json({
-    message: 'Created user record!',
-  });
+  throw new Error('Failed to create user');
 });
 
 app.patch('/users', (req, res) => {
@@ -35,6 +33,12 @@ app.put('/users', (req, res) => {
 app.delete('/users', (req, res) => {
   res.json({
     message: 'Deleted user record',
+  });
+});
+
+app.addErrorHandler((err, req, res) => {
+  res.status(500).json({
+    message: 'Error thrown by custom error handler',
   });
 });
 

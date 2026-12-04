@@ -14,10 +14,19 @@ type NextFunction = () => void;
 
 type MiddlewareHandler = (req: IncomingMessage, res: Response, next: NextFunction) => void;
 
+type ErrorHandler = (error: unknown, req: IncomingMessage, res: Response) => void;
+
+const defaultErrorHandler: ErrorHandler = (error, req, res) => {
+  res.status(500).json({
+    message: 'Error occurred.Please try again',
+  });
+};
+
 export class Application {
   private server: Server;
   private routes: Array<Route> = [];
   private middlewares: Array<MiddlewareHandler> = [];
+  private errorHandler: ErrorHandler = defaultErrorHandler;
 
   constructor() {
     this.server = createServer(this.handleRequest.bind(this));
@@ -41,10 +50,7 @@ export class Application {
     let index = 0;
 
     const handleError = (error: unknown) => {
-      console.log(error);
-      response.status(500).json({
-        message: 'Something went wrong',
-      });
+      this.errorHandler(error, req, response);
     };
 
     const handleRoute = () => {
@@ -76,6 +82,10 @@ export class Application {
 
   private registerRoute(route: Route) {
     this.routes.push(route);
+  }
+
+  public addErrorHandler(handler: ErrorHandler) {
+    this.errorHandler = handler;
   }
 
   public addMiddleware(handler: MiddlewareHandler) {
