@@ -3,9 +3,51 @@ import rivet from 'rivet';
 const app = rivet();
 
 app.get('/users', (req, res) => {
-  console.log('req path', req.url);
+  res.write(
+    JSON.stringify({
+      message: 'Fetched users!',
+    }),
+  );
+  res.end();
+});
 
-  res.write('hello world from users route');
+app.post('/users', (req, res) => {
+  res.write(
+    JSON.stringify({
+      message: 'Created user record!',
+    }),
+  );
+
+  res.end();
+});
+
+app.patch('/users', (req, res) => {
+  res.write(
+    JSON.stringify({
+      message: 'Patched user details',
+    }),
+  );
+
+  res.end();
+});
+
+app.put('/users', (req, res) => {
+  res.write(
+    JSON.stringify({
+      message: 'Put user details',
+    }),
+  );
+
+  res.end();
+});
+
+app.delete('/users', (req, res) => {
+  res.write(
+    JSON.stringify({
+      message: 'Deleted user record',
+    }),
+  );
+
   res.end();
 });
 

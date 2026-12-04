@@ -50,6 +50,38 @@ export class Application {
     });
   }
 
+  public post(path: string, handler: RouteHander) {
+    this.registerRoute({
+      path,
+      handler,
+      method: 'POST',
+    });
+  }
+
+  public put(path: string, handler: RouteHander) {
+    this.registerRoute({
+      path,
+      handler,
+      method: 'PUT',
+    });
+  }
+
+  public patch(path: string, handler: RouteHander) {
+    this.registerRoute({
+      path,
+      handler,
+      method: 'PATCH',
+    });
+  }
+
+  public delete(path: string, handler: RouteHander) {
+    this.registerRoute({
+      path,
+      handler,
+      method: 'DELETE',
+    });
+  }
+
   public listen(port: number, cb: () => void) {
     this.server.listen(port, cb);
   }
