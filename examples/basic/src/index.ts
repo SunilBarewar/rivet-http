@@ -3,52 +3,33 @@ import rivet from 'rivet';
 const app = rivet();
 
 app.get('/users', (req, res) => {
-  res.write(
-    JSON.stringify({
-      message: 'Fetched users!',
-    }),
-  );
-  res.end();
+  res.json({
+    message: 'Fetched users!',
+  });
 });
 
 app.post('/users', (req, res) => {
-  res.write(
-    JSON.stringify({
-      message: 'Created user record!',
-    }),
-  );
-
-  res.end();
+  res.status(200).json({
+    message: 'Created user record!',
+  });
 });
 
 app.patch('/users', (req, res) => {
-  res.write(
-    JSON.stringify({
-      message: 'Patched user details',
-    }),
-  );
-
-  res.end();
+  res.json({
+    message: 'Patched user details',
+  });
 });
 
 app.put('/users', (req, res) => {
-  res.write(
-    JSON.stringify({
-      message: 'Put user details',
-    }),
-  );
-
-  res.end();
+  res.json({
+    message: 'Put user details',
+  });
 });
 
 app.delete('/users', (req, res) => {
-  res.write(
-    JSON.stringify({
-      message: 'Deleted user record',
-    }),
-  );
-
-  res.end();
+  res.json({
+    message: 'Deleted user record',
+  });
 });
 
 app.listen(8001, () => {

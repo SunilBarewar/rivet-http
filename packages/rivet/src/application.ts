@@ -1,8 +1,8 @@
 import { createServer, IncomingMessage, Server, ServerResponse } from 'node:http';
+import { Response } from './response.ts';
+import type { HttpMethod } from './types.ts';
 
-type RouteHander = (req: IncomingMessage, res: ServerResponse) => void;
-
-type HttpMethod = 'GET' | 'POST' | 'DELETE' | 'PUT' | 'PATCH';
+type RouteHander = (req: IncomingMessage, res: Response) => void;
 
 type Route = {
   method: HttpMethod;
@@ -25,12 +25,8 @@ export class Application {
 
     const route = this.routes.find((r) => r.path === path && r.method === method);
 
-    res.writeHead(200, {
-      'content-type': 'application/json',
-    });
-
     if (route) {
-      return route.handler(req, res);
+      return route.handler(req, new Response(res));
     }
 
     res.write('Route Not Found');
