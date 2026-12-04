@@ -1,19 +1,48 @@
 import { createServer } from 'node:http';
 
-const server = createServer((req, res) => {
-  console.log(req.url);
-  console.log(req.method);
+function createApp() {
+  const server = createServer((req, res) => {
+    const method = req.method;
+    const path = req.url;
+    console.log(req.headers['host']);
 
-  console.log(req.readableHighWaterMark);
-  console.log(req.readableLength);
+    res.writeHead(200, {
+      'content-type': 'text/plain',
+    });
 
-  req.on('data', (chunk) => {
-    console.log('from data: ', req.readableLength);
+    if (path === '/' && method === 'GET') {
+      res.write(' GET Request');
+      return res.end();
+    }
+
+    if (path === '/' && method === 'POST') {
+      res.write('POST Request');
+      return res.end();
+    }
+
+    if (path === '/' && method === 'PUT') {
+      res.write('PUT Request');
+      return res.end();
+    }
+
+    if (path === '/' && method === 'PATCH') {
+      res.write('PATCH Request');
+      return res.end();
+    }
+
+    if (path === '/' && method === 'DELETE') {
+      res.write('DELETE Request');
+      return res.end();
+    }
+
+    res.write('Route Not Found');
+
+    return res.end();
   });
 
-  res.end('Hellow');
-});
+  server.listen(8001, () => {
+    console.log('Server started at PORT 8001 listening');
+  });
+}
 
-server.listen(8001, () => {
-  console.log('Server started at PORT 8001 listening');
-});
+export default createApp;
