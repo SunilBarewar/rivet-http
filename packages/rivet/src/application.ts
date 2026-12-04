@@ -30,25 +30,48 @@ export class Application {
 
     const route = this.routes.find((r) => r.path === path && r.method === method);
 
+    if (!route) {
+      res.writeHead(404, 'Route not found');
+      res.end();
+      return;
+    }
+
     const middlewares = this.middlewares;
     const response = new Response(res);
+    let index = 0;
 
-    /** TO-DO: Need to refactor this, using loop is not right approach. if we forget to call the next function the loop will run infinitely */
-    for (let i = 0; i < middlewares.length;) {
-      const fn = middlewares[i];
+    const handleError = (error: unknown) => {
+      console.log(error);
+      response.status(500).json({
+        message: 'Something went wrong',
+      });
+    };
 
-      if (!fn) continue;
+    const handleRoute = () => {
+      try {
+        route.handler(req, response);
+      } catch (error) {
+        handleError(error);
+      }
+    };
 
-      fn(req, response, () => (i += 1));
-    }
+    const next = () => {
+      if (index >= middlewares.length) {
+        handleRoute();
+        return;
+      }
 
-    if (route) {
-      return route.handler(req, response);
-    }
+      try {
+        const middleware = middlewares[index];
+        if (!middleware) throw new Error('Middleware handler is undefined');
+        index += 1;
+        middleware(req, response, next);
+      } catch (error) {
+        handleError(error);
+      }
+    };
 
-    res.write('Route Not Found');
-
-    return res.end();
+    next();
   }
 
   private registerRoute(route: Route) {
