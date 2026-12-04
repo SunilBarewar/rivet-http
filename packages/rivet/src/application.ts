@@ -10,9 +10,14 @@ type Route = {
   handler: RouteHander;
 };
 
+type NextFunction = () => void;
+
+type MiddlewareHandler = (req: IncomingMessage, res: Response, next: NextFunction) => void;
+
 export class Application {
   private server: Server;
   private routes: Array<Route> = [];
+  private middlewares: Array<MiddlewareHandler> = [];
 
   constructor() {
     this.server = createServer(this.handleRequest.bind(this));
@@ -25,8 +30,20 @@ export class Application {
 
     const route = this.routes.find((r) => r.path === path && r.method === method);
 
+    const middlewares = this.middlewares;
+    const response = new Response(res);
+
+    /** TO-DO: Need to refactor this, using loop is not right approach. if we forget to call the next function the loop will run infinitely */
+    for (let i = 0; i < middlewares.length;) {
+      const fn = middlewares[i];
+
+      if (!fn) continue;
+
+      fn(req, response, () => (i += 1));
+    }
+
     if (route) {
-      return route.handler(req, new Response(res));
+      return route.handler(req, response);
     }
 
     res.write('Route Not Found');
@@ -36,6 +53,10 @@ export class Application {
 
   private registerRoute(route: Route) {
     this.routes.push(route);
+  }
+
+  public addMiddleware(handler: MiddlewareHandler) {
+    this.middlewares.push(handler);
   }
 
   public get(path: string, handler: RouteHander) {

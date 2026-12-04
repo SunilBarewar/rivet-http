@@ -2,6 +2,12 @@ import rivet from 'rivet';
 
 const app = rivet();
 
+app.addMiddleware((req, res, next) => {
+  console.log('Middlerware executed');
+
+  next();
+});
+
 app.get('/users', (req, res) => {
   res.json({
     message: 'Fetched users!',
