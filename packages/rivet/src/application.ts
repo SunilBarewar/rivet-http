@@ -1,48 +1,53 @@
 import { createServer, IncomingMessage, Server, ServerResponse } from 'node:http';
 
+type RouteHander = (req: IncomingMessage, res: ServerResponse) => void;
+
+type HttpMethod = 'GET' | 'POST' | 'DELETE' | 'PUT' | 'PATCH';
+
+type Route = {
+  method: HttpMethod;
+  path: string;
+  handler: RouteHander;
+};
+
 export class Application {
   private server: Server;
+  private routes: Array<Route> = [];
 
   constructor() {
-    this.server = createServer(this.handleRequest);
+    this.server = createServer(this.handleRequest.bind(this));
+    this.routes = [];
   }
 
   private handleRequest(req: IncomingMessage, res: ServerResponse) {
     const method = req.method;
     const path = req.url;
 
+    const route = this.routes.find((r) => r.path === path && r.method === method);
+
     res.writeHead(200, {
-      'content-type': 'text/plain',
+      'content-type': 'application/json',
     });
 
-    if (path === '/' && method === 'GET') {
-      res.write(' GET Request');
-      //   return res.end();
-    }
-
-    if (path === '/' && method === 'POST') {
-      res.write('POST Request');
-      return res.end();
-    }
-
-    if (path === '/' && method === 'PUT') {
-      res.write('PUT Request');
-      return res.end();
-    }
-
-    if (path === '/' && method === 'PATCH') {
-      res.write('PATCH Request');
-      return res.end();
-    }
-
-    if (path === '/' && method === 'DELETE') {
-      res.write('DELETE Request');
-      return res.end();
+    if (route) {
+      return route.handler(req, res);
     }
 
     res.write('Route Not Found');
 
-    // return res.end();
+    return res.end();
+  }
+
+  private registerRoute(route: Route) {
+    this.routes.push(route);
+  }
+
+  public get(path: string, handler: RouteHander) {
+    this.registerRoute({
+      path,
+      handler,
+      method: 'GET',
+    });
   }
 
   public listen(port: number, cb: () => void) {
