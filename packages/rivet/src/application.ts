@@ -1,21 +1,11 @@
 import { createServer, Server } from 'node:http';
+import { runChain } from './chain.ts';
+import { compileRoutes, type CompiledRoutes } from './compile.ts';
+import { routeKey } from './match.ts';
 import { Request } from './request.ts';
 import { Response } from './response.ts';
-import type { HttpMethod } from './types.ts';
-
-type RouteHander = (req: Request, res: Response) => void;
-
-type Route = {
-  method: HttpMethod;
-  path: string;
-  handler: RouteHander;
-};
-
-type NextFunction = () => void;
-
-type MiddlewareHandler = (req: Request, res: Response, next: NextFunction) => void;
-
-type ErrorHandler = (error: unknown, req: Request, res: Response) => void;
+import { Router } from './router.ts';
+import type { ErrorHandler, Handler, NotFoundHandler } from './types.ts';
 
 const defaultErrorHandler: ErrorHandler = (error, req, res) => {
   res.status(500).json({
@@ -23,7 +13,7 @@ const defaultErrorHandler: ErrorHandler = (error, req, res) => {
   });
 };
 
-const defaultNotFoundHandler: RouteHander = (req, res) => {
+const defaultNotFoundHandler: NotFoundHandler = (req, res) => {
   res.status(404).json({
     message: `Path ${req.url} not found`,
   });
@@ -31,125 +21,83 @@ const defaultNotFoundHandler: RouteHander = (req, res) => {
 
 export class Application {
   private server: Server<typeof Request, typeof Response>;
-  private routes: Array<Route> = [];
-  private middlewares: Array<MiddlewareHandler> = [];
+  private router: Router = new Router();
   private errorHandler: ErrorHandler = defaultErrorHandler;
-  private notFoundHandler: RouteHander = defaultNotFoundHandler;
+  private notFoundHandler: NotFoundHandler = defaultNotFoundHandler;
+  private compiled: CompiledRoutes | undefined;
 
   constructor() {
     this.server = createServer(
       { IncomingMessage: Request, ServerResponse: Response },
       this.handleRequest.bind(this),
     );
-    this.routes = [];
   }
 
   private handleRequest(req: Request, res: Response) {
-    const method = req.method;
     const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
-    const path = url.pathname;
 
+    req.path = url.pathname;
     req.query = Object.fromEntries(url.searchParams);
 
-    const route = this.routes.find((r) => r.path === path && r.method === method);
+    const compiled = this.compile();
+    const chain = compiled.routes.get(routeKey(req.method ?? '', req.path)) ?? compiled.unmatched;
 
-    if (!route) {
-      this.notFoundHandler(req, res);
-      return;
-    }
-
-    const middlewares = this.middlewares;
-
-    let index = 0;
-
-    const handleError = (error: unknown) => {
-      this.errorHandler(error, req, res);
-    };
-
-    const handleRoute = () => {
-      try {
-        route.handler(req, res);
-      } catch (error) {
-        handleError(error);
-      }
-    };
-
-    const next = () => {
-      if (index >= middlewares.length) {
-        handleRoute();
+    // If the chain runs out, nobody handled the request (404). If a handler
+    // passed an error, use the error handler.
+    runChain(chain, req, res, (error) => {
+      if (error !== undefined) {
+        this.errorHandler(error, req, res);
         return;
       }
 
-      try {
-        const middleware = middlewares[index];
-        if (!middleware) throw new Error('Middleware handler is undefined');
-        index += 1;
-        middleware(req, res, next);
-      } catch (error) {
-        handleError(error);
-      }
-    };
-
-    next();
+      this.notFoundHandler(req, res);
+    });
   }
 
-  private registerRoute(route: Route) {
-    this.routes.push(route);
+  // Compiles the routes before starting server
+  private compile(): CompiledRoutes {
+    if (!this.compiled) {
+      this.compiled = compileRoutes(this.router);
+      this.router.freeze();
+    }
+    return this.compiled;
   }
 
   public addErrorHandler(handler: ErrorHandler) {
     this.errorHandler = handler;
   }
 
-  public addMiddleware(handler: MiddlewareHandler) {
-    this.middlewares.push(handler);
+  public addMiddleware(handler: Handler) {
+    this.router.register(handler);
   }
 
-  public addNotFoundHandler(handler: RouteHander) {
+  public addNotFoundHandler(handler: NotFoundHandler) {
     this.notFoundHandler = handler;
   }
 
-  public get(path: string, handler: RouteHander) {
-    this.registerRoute({
-      path,
-      handler,
-      method: 'GET',
-    });
+  public get(path: string, handler: Handler) {
+    this.router.get(path, handler);
   }
 
-  public post(path: string, handler: RouteHander) {
-    this.registerRoute({
-      path,
-      handler,
-      method: 'POST',
-    });
+  public post(path: string, handler: Handler) {
+    this.router.post(path, handler);
   }
 
-  public put(path: string, handler: RouteHander) {
-    this.registerRoute({
-      path,
-      handler,
-      method: 'PUT',
-    });
+  public put(path: string, handler: Handler) {
+    this.router.put(path, handler);
   }
 
-  public patch(path: string, handler: RouteHander) {
-    this.registerRoute({
-      path,
-      handler,
-      method: 'PATCH',
-    });
+  public patch(path: string, handler: Handler) {
+    this.router.patch(path, handler);
   }
 
-  public delete(path: string, handler: RouteHander) {
-    this.registerRoute({
-      path,
-      handler,
-      method: 'DELETE',
-    });
+  public delete(path: string, handler: Handler) {
+    this.router.delete(path, handler);
   }
 
   public listen(port: number, cb: () => void) {
+    // Compiling rotues before calling listen
+    this.compile();
     this.server.listen(port, cb);
   }
 
