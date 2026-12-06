@@ -1,29 +1,25 @@
-import type { ServerResponse } from 'node:http';
+import { ServerResponse } from 'node:http';
+import type { Request } from './request.ts';
 
-export class Response {
-  private serverResponse: ServerResponse;
-  private statusCode: number = 200;
-  constructor(response: ServerResponse) {
-    this.serverResponse = response;
-  }
+export class Response extends ServerResponse<Request> {
   json(data: Record<string, unknown>) {
-    this.serverResponse.writeHead(this.statusCode, {
+    this.writeHead(this.statusCode, {
       'content-type': 'application/json',
     });
 
-    this.serverResponse.write(JSON.stringify(data));
+    this.write(JSON.stringify(data));
 
-    this.serverResponse.end();
+    this.end();
   }
 
   send(data: string) {
-    this.serverResponse.writeHead(this.statusCode, {
+    this.writeHead(this.statusCode, {
       'content-type': 'text/plain',
     });
 
-    this.serverResponse.write(data);
+    this.write(data);
 
-    this.serverResponse.end();
+    this.end();
   }
 
   status(statusCode: number) {

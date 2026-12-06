@@ -8,6 +8,7 @@ Rivet has no runtime dependencies. It is written in TypeScript and runs directly
 
 - Routing for `GET`, `POST`, `PUT`, `PATCH` and `DELETE`
 - Middleware chain with `next()`
+- Query string parsing into `req.query`
 - Response helpers: `res.json()`, `res.send()` and chainable `res.status()`
 - Custom error handler for errors thrown in routes or middleware
 - Custom 404 handler
@@ -97,9 +98,27 @@ Creates and returns a new application.
 | `app.listen(port, callback)`                   | Start the server                                                                                                            |
 | `app.close()`                                  | Stop the server                                                                                                             |
 
-`req` is Node's [`IncomingMessage`](https://nodejs.org/api/http.html#class-httpincomingmessage).
+### Request
+
+`req` is an instance of Rivet's `Request` class, which extends Node's [`IncomingMessage`](https://nodejs.org/api/http.html#class-httpincomingmessage). Everything on `IncomingMessage` is available, such as `req.method`, `req.url` and `req.headers`, plus these fields:
+
+| Property    | Type                      | Description                                                                                                                  |
+| ----------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `req.query` | `Record<string, unknown>` | Query string parameters. For `/users?page=2` it is `{ page: '2' }`. Values are strings; a repeated key keeps the last value. |
+| `req.body`  | `unknown`                 | Reserved for the request body. Not filled in yet (see [Current limitations](#current-limitations)).                          |
+
+```ts
+// GET /users?page=2&sort=name
+app.get('/users', (req, res) => {
+  req.query; // { page: '2', sort: 'name' }
+  req.method; // 'GET'
+  req.headers['user-agent'];
+});
+```
 
 ### Response
+
+`res` is an instance of Rivet's `Response` class, which extends Node's [`ServerResponse`](https://nodejs.org/api/http.html#class-httpserverresponse). Everything on `ServerResponse` is available, such as `res.statusCode`, `res.setHeader()` and `res.write()`, plus these helpers:
 
 | Method             | Description                                               |
 | ------------------ | --------------------------------------------------------- |
@@ -107,12 +126,14 @@ Creates and returns a new application.
 | `res.json(data)`   | Send `data` as JSON and end the response                  |
 | `res.send(text)`   | Send `text` as plain text and end the response            |
 
+`res.json()` and `res.send()` end the response, so call only one of them per request. Calling either after the response has been sent throws `ERR_HTTP_HEADERS_SENT`.
+
 ## Current limitations
 
 Rivet is a work in progress. It does not yet support:
 
-- Route parameters (`/users/:id`) or query string matching; paths must match exactly
-- Request body parsing
+- Route parameters (`/users/:id`); paths must match exactly (the query string is ignored when matching)
+- Request body parsing (`req.body` is always `undefined`)
 - Errors from `async` handlers (only errors thrown synchronously reach the error handler)
 - Middleware for unmatched routes (middleware runs only when a route matches)
 

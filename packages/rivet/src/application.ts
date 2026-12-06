@@ -1,4 +1,4 @@
-import { createServer, Server, ServerResponse } from 'node:http';
+import { createServer, Server } from 'node:http';
 import { Request } from './request.ts';
 import { Response } from './response.ts';
 import type { HttpMethod } from './types.ts';
@@ -30,18 +30,21 @@ const defaultNotFoundHandler: RouteHander = (req, res) => {
 };
 
 export class Application {
-  private server: Server<typeof Request>;
+  private server: Server<typeof Request, typeof Response>;
   private routes: Array<Route> = [];
   private middlewares: Array<MiddlewareHandler> = [];
   private errorHandler: ErrorHandler = defaultErrorHandler;
   private notFoundHandler: RouteHander = defaultNotFoundHandler;
 
   constructor() {
-    this.server = createServer({ IncomingMessage: Request }, this.handleRequest.bind(this));
+    this.server = createServer(
+      { IncomingMessage: Request, ServerResponse: Response },
+      this.handleRequest.bind(this),
+    );
     this.routes = [];
   }
 
-  private handleRequest(req: Request, res: ServerResponse) {
+  private handleRequest(req: Request, res: Response) {
     const method = req.method;
     const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
     const path = url.pathname;
@@ -50,10 +53,8 @@ export class Application {
 
     const route = this.routes.find((r) => r.path === path && r.method === method);
 
-    const response = new Response(res);
-
     if (!route) {
-      this.notFoundHandler(req, response);
+      this.notFoundHandler(req, res);
       return;
     }
 
@@ -62,12 +63,12 @@ export class Application {
     let index = 0;
 
     const handleError = (error: unknown) => {
-      this.errorHandler(error, req, response);
+      this.errorHandler(error, req, res);
     };
 
     const handleRoute = () => {
       try {
-        route.handler(req, response);
+        route.handler(req, res);
       } catch (error) {
         handleError(error);
       }
@@ -83,7 +84,7 @@ export class Application {
         const middleware = middlewares[index];
         if (!middleware) throw new Error('Middleware handler is undefined');
         index += 1;
-        middleware(req, response, next);
+        middleware(req, res, next);
       } catch (error) {
         handleError(error);
       }
