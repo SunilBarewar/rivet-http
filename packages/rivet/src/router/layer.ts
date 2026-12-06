@@ -1,3 +1,4 @@
+import type { Router } from './router.ts';
 import type { Handler, HttpMethod } from '../types.ts';
 
 export type MiddlewareLayer = {
@@ -13,4 +14,10 @@ export type RouteLayer = {
   handler: Handler;
 };
 
-export type Layer = MiddlewareLayer | RouteLayer;
+export type RouterLayer = {
+  kind: 'router';
+  path: string;
+  router: Router;
+};
+
+export type Layer = MiddlewareLayer | RouteLayer | RouterLayer;

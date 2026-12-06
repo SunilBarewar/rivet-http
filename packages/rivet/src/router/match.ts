@@ -7,6 +7,15 @@ export function routeKey(method: string, path: string): string {
   return `${method} ${path}`;
 }
 
+export function assertValidPath(path: string) {
+  if (!path.startsWith('/')) {
+    throw new Error(`Invalid path "${path}": paths must start with "/"`);
+  }
+  if (path.includes('//')) {
+    throw new Error(`Invalid path "${path}": paths cannot contain "//"`);
+  }
+}
+
 function withoutTrailingSlash(path: string): string {
   return path.endsWith('/') ? path.slice(0, -1) : path;
 }

@@ -14,6 +14,11 @@ export function compileRoutes(router: Router): CompiledRoutes {
   const middlewares: Array<Handler> = [];
 
   for (const layer of router.layers) {
+    // Temporary until compile walks nested routers and scoped middleware.
+    if (layer.kind === 'router' || (layer.kind === 'middleware' && layer.path !== '/')) {
+      throw new Error(`Mounting at '${layer.path}' is not supported yet`);
+    }
+
     if (layer.kind === 'middleware') {
       middlewares.push(layer.handler);
       continue;

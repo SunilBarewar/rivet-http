@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { joinPaths, matchesPrefix, routeKey } from '../../src/router/match.ts';
+import { assertValidPath, joinPaths, matchesPrefix, routeKey } from '../../src/router/match.ts';
 
 describe('routeKey', () => {
   it('combines method and path', () => {
@@ -51,5 +51,19 @@ describe('matchesPrefix', () => {
     ['/admin/', '/admin', true],
   ])('matchesPrefix(%j, %j) is %j', (prefix, path, expected) => {
     expect(matchesPrefix(prefix, path)).toBe(expected);
+  });
+});
+
+describe('assertValidPath', () => {
+  it.each(['/', '/users', '/admin/users', '/users/'])('accepts %j', (path) => {
+    expect(() => assertValidPath(path)).not.toThrow();
+  });
+
+  it.each(['', 'users', 'admin/users'])('rejects %j without a leading slash', (path) => {
+    expect(() => assertValidPath(path)).toThrow('paths must start with "/"');
+  });
+
+  it.each(['//', '//admin', '/admin//users'])('rejects %j with a double slash', (path) => {
+    expect(() => assertValidPath(path)).toThrow('paths cannot contain "//"');
   });
 });
