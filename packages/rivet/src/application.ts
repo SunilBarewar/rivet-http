@@ -58,7 +58,6 @@ export class Application {
   private compile(): CompiledRoutes {
     if (!this.compiled) {
       this.compiled = compileRoutes(this.router);
-      this.router.freeze();
     }
     return this.compiled;
   }

@@ -1,4 +1,4 @@
-import { routeKey } from './match.ts';
+import { joinPaths, matchesPrefix, routeKey } from './match.ts';
 import type { Router } from './router.ts';
 import type { Handler } from '../types.ts';
 
@@ -8,30 +8,64 @@ export type CompiledRoutes = {
   unmatched: Array<Handler>;
 };
 
-export function compileRoutes(router: Router): CompiledRoutes {
+type ScopedMiddleware = {
+  prefix: string;
+  handler: Handler;
+};
+
+export function compileRoutes(root: Router): CompiledRoutes {
   const routes = new Map<string, Array<Handler>>();
+  const unmatched: Array<Handler> = [];
 
-  const middlewares: Array<Handler> = [];
-
-  for (const layer of router.layers) {
-    // Temporary until compile walks nested routers and scoped middleware.
-    if (layer.kind === 'router' || (layer.kind === 'middleware' && layer.path !== '/')) {
-      throw new Error(`Mounting at '${layer.path}' is not supported yet`);
+  /*
+    Walks one router with the prefix it is mounted at, the middleware
+    registered before it, and the routers above it (to catch cycles).
+  */
+  const walk = (
+    router: Router,
+    prefix: string,
+    inherited: ReadonlyArray<ScopedMiddleware>,
+    ancestors: ReadonlyArray<Router>,
+  ) => {
+    if (ancestors.includes(router)) {
+      throw new Error(`Router at '${prefix}' is mounted inside itself`);
     }
+    router.freeze();
 
-    if (layer.kind === 'middleware') {
-      middlewares.push(layer.handler);
-      continue;
+    // A copy, so middleware added here doesn't leak back to the parent.
+    const middlewares = [...inherited];
+    const path = [...ancestors, router];
+
+    for (const layer of router.layers) {
+      if (layer.kind === 'middleware') {
+        const scoped = { prefix: joinPaths(prefix, layer.path), handler: layer.handler };
+        middlewares.push(scoped);
+
+        // Scoped middleware for unmatched requests comes in step 3e.
+        if (scoped.prefix === '/') unmatched.push(layer.handler);
+        continue;
+      }
+
+      if (layer.kind === 'router') {
+        walk(layer.router, joinPaths(prefix, layer.path), middlewares, path);
+        continue;
+      }
+
+      const fullPath = joinPaths(prefix, layer.path);
+      const key = routeKey(layer.method, fullPath);
+      if (routes.has(key)) {
+        throw new Error(`Route ${key} is registered more than once`);
+      }
+
+      const chain = middlewares
+        .filter((middleware) => matchesPrefix(middleware.prefix, fullPath))
+        .map((middleware) => middleware.handler);
+
+      routes.set(key, [...chain, layer.handler]);
     }
+  };
 
-    const key = routeKey(layer.method, layer.path);
-    if (routes.has(key)) {
-      throw new Error(`Route ${key} is registered more than once`);
-    }
+  walk(root, '', [], []);
 
-    // Copy `middlewares`, so middleware registered later doesn't end up here.
-    routes.set(key, [...middlewares, layer.handler]);
-  }
-
-  return { routes, unmatched: middlewares };
+  return { routes, unmatched };
 }

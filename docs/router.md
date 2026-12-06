@@ -42,11 +42,11 @@ Routers only record registrations. They never see a request. All the work of dec
 
 A layer is a plain record of one registration. It has no behavior.
 
-| Kind         | Fields                      | Created by                                                                   |
-| ------------ | --------------------------- | ---------------------------------------------------------------------------- |
-| `middleware` | `path`, `handler`           | `router.addMiddleware(handler)` or `router.addMiddleware(path, handler)`     |
-| `route`      | `method`, `path`, `handler` | `router.get/post/put/patch/delete(path, handler)`                            |
-| `router`     | `path`, `router`            | `router.addRouter(path, router)` (not compiled until nested routing is done) |
+| Kind         | Fields                      | Created by                                                               |
+| ------------ | --------------------------- | ------------------------------------------------------------------------ |
+| `middleware` | `path`, `handler`           | `router.addMiddleware(handler)` or `router.addMiddleware(path, handler)` |
+| `route`      | `method`, `path`, `handler` | `router.get/post/put/patch/delete(path, handler)`                        |
+| `router`     | `path`, `router`            | `router.addRouter(path, router)`                                         |
 
 ### Router
 
@@ -61,10 +61,10 @@ Routes and middleware share one signature: `(req, res, next)`. A route handler u
 
 The output of the build phase.
 
-| Field       | Type                       | Meaning                                                                                         |
-| ----------- | -------------------------- | ----------------------------------------------------------------------------------------------- |
-| `routes`    | `Map<routeKey, Handler[]>` | For each route, every handler to run: the middleware that applies to it, then the route handler |
-| `unmatched` | `Handler[]`                | The handlers to run when no route matches: all middleware, in order                             |
+| Field       | Type                       | Meaning                                                                                          |
+| ----------- | -------------------------- | ------------------------------------------------------------------------------------------------ |
+| `routes`    | `Map<routeKey, Handler[]>` | For each route, every handler to run: the middleware that applies to it, then the route handler  |
+| `unmatched` | `Handler[]`                | The handlers to run when no route matches: middleware that applies to every path (`/`), in order |
 
 ## 3. Registration
 
@@ -75,25 +75,41 @@ The output of the build phase.
 
 ## 4. Compile
 
-**Function:** `compileRoutes(router)`. **Input:** a router. **Output:** `CompiledRoutes`.
+**Function:** `compileRoutes(root)`. **Input:** the root router. **Output:** `CompiledRoutes`.
 
 ### Algorithm
 
+The walk is recursive: a mounted router is compiled where its mount layer sits. Every level writes into one shared `routes` map, so duplicates are caught across routers.
+
 ```
 routes = empty map
-middlewares = empty list       // middleware registered so far
+unmatched = empty list
 
-for each layer in router.layers, in order:
-    if layer is middleware:
-        append layer.handler to middlewares
+walk(router, prefix, inherited, ancestors):
+    if router is in ancestors:
+        throw "Router at <prefix> is mounted inside itself"
+    freeze router
+    middlewares = copy of inherited          // { prefix, handler } entries
 
-    if layer is route:
-        key = routeKey(layer.method, layer.path)
-        if key is already in routes:
-            throw "Route <key> is registered more than once"
-        routes[key] = copy of middlewares, followed by layer.handler
+    for each layer in router.layers, in order:
+        if layer is middleware:
+            full = joinPaths(prefix, layer.path)
+            append { full, handler } to middlewares
+            if full is '/': append handler to unmatched
 
-return { routes, unmatched: middlewares }
+        if layer is router:
+            walk(layer.router, joinPaths(prefix, layer.path), middlewares, ancestors + router)
+
+        if layer is route:
+            fullPath = joinPaths(prefix, layer.path)
+            key = routeKey(layer.method, fullPath)
+            if key is already in routes:
+                throw "Route <key> is registered more than once"
+            chain = handlers of middlewares whose prefix matches fullPath, in order
+            routes[key] = chain, followed by layer.handler
+
+walk(root, '', [], [])
+return { routes, unmatched }
 ```
 
 ### Invariants
@@ -101,7 +117,12 @@ return { routes, unmatched: middlewares }
 - **A route gets only the middleware registered before it.** `middlewares` only grows as the walk moves forward, and each route takes a snapshot of it at its own position.
 - **The snapshot is a copy.** Middleware appended to `middlewares` later must not appear in an earlier route's list.
 - **Order is preserved.** Middleware appears in each list in registration order, and the route handler is always last.
-- **Keys are unique.** A duplicate route fails the build instead of being shadowed.
+- **Keys are unique.** A duplicate route fails the build instead of being shadowed, including across routers (`/admin` + `/users` clashes with a root `/admin/users`).
+- **Scoped middleware applies by whole segments.** `/admin` middleware reaches `/admin/dashboard`, not `/administrator` (see `matchesPrefix`).
+- **Child middleware doesn't leak out.** Each `walk` copies `inherited`, so middleware added inside a child router never reaches the parent's later routes.
+- **Parent middleware after a mount doesn't leak in.** The walk reaches the mount layer before any later parent middleware, the same ordering rule as within one router.
+- **Every compiled router is frozen**, including mounted ones.
+- **No cycles.** `ancestors` holds only the routers on the current path down the tree, so mounting one router in two places is allowed but mounting a router inside itself throws.
 
 ### Example
 
@@ -132,9 +153,27 @@ Result:
 
 `timer` is in no route's list, because no route was registered after it. It still runs for unmatched requests.
 
+### Nested example
+
+```
+users:  get('/list', list)
+admin:  addMiddleware(auth), get('/dashboard', dashboard), addRouter('/users', users)
+app:    addMiddleware(logger), addRouter('/admin', admin), get('/health', health)
+```
+
+| Key                     | Chain                       |
+| ----------------------- | --------------------------- |
+| `GET /admin/dashboard`  | `[logger, auth, dashboard]` |
+| `GET /admin/users/list` | `[logger, auth, list]`      |
+| `GET /health`           | `[logger, health]`          |
+
+`auth` is stored with prefix `/admin`, so it is not in `/health`'s chain. `unmatched` is `[logger]`.
+
+Mounting records where a router sits, not what is in it: routes added to a child after `addRouter` still compile, because nothing is read until `listen()`.
+
 ### When it runs
 
-`Application.compile()` builds the table the first time it is needed and freezes the router. `listen()` calls it before the server starts, so build errors (such as a duplicate route) happen at startup, not on the first request.
+`Application.compile()` builds the table the first time it is needed. `compileRoutes` freezes every router it walks. `listen()` calls it before the server starts, so build errors (such as a duplicate route) happen at startup, not on the first request.
 
 ## 5. Lookup
 
@@ -228,18 +267,13 @@ request arrives
 
 Not implemented yet. This section records the intended design so the current structure stays compatible with it.
 
-### Nested routers and scoped middleware
+### Scoped middleware for unmatched requests
 
-- New layer kind `router`: `{ path, router }`, created by `addRouter(path, router)`.
-- `addMiddleware(path, handler)`: middleware scoped to a path prefix.
-- Compile becomes recursive and carries two values down the tree:
-  - **prefix:** the mount paths joined so far, starting empty at the root.
-  - **middlewares:** the middleware so far, each stored with its full prefix.
-- On a `router` layer, recurse with `prefix + layer.path` and a **copy** of `middlewares`, so middleware registered inside a child router does not leak back to the parent.
-- On a route, include only the middleware in `middlewares` whose prefix matches the route's full path.
-- Prefix matching works on whole path segments: `/admin` covers `/admin` and `/admin/users`, but not `/administrator`.
-- A router mounted at two paths is walked twice and produces entries under both prefixes.
-- Unmatched requests run the middleware whose prefix matches the request path.
+`unmatched` currently holds only middleware whose prefix is `/`. Scoped middleware (such as `auth` at `/admin`) doesn't run for a 404 under its path yet. The plan: keep every `{ prefix, handler }` entry from the walk, and on a miss run the ones whose prefix matches the request path. The lookup moves from `application.ts` into `router/`, so the application knows nothing about keys or prefixes.
+
+### Application API
+
+`Application` needs the same `addMiddleware(path, handler)` and `addRouter(path, router)` forms as `Router`, and `Router` must be exported so users can create one.
 
 ### Route params
 
