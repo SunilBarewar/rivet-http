@@ -1,4 +1,5 @@
 import rivet from 'rivet';
+import { adminRouter } from './routes/admin.ts';
 
 const app = rivet();
 
@@ -14,7 +15,7 @@ app.get('/users', (req, res) => {
   });
 });
 
-app.post('/users', (req, res) => {
+app.post('/users', () => {
   throw new Error('Failed to create user');
 });
 
@@ -35,6 +36,8 @@ app.delete('/users', (req, res) => {
     message: 'Deleted user record',
   });
 });
+
+app.addRouter('/admin', adminRouter);
 
 app.addErrorHandler((err, req, res) => {
   res.status(500).json({

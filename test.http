@@ -1,7 +1,7 @@
 GET http://localhost:8001/users
 
 ### POST
-PUT   http://localhost:8001/users
+POST    http://localhost:8001/users
 
 ### Post request
 
@@ -18,3 +18,21 @@ Content-Type: application/json
     "name": "Sunil",
     "city": "none",
 }
+
+### Admin without token (401)
+GET http://localhost:8001/admin
+
+### Admin dashboard
+GET http://localhost:8001/admin
+x-admin-token: secret
+
+### Nested router: reports list
+GET http://localhost:8001/admin/reports
+x-admin-token: secret
+
+### Nested router: daily report
+GET http://localhost:8001/admin/reports/daily
+x-admin-token: secret
+
+### Unknown admin path (404, admin check doesn't run)
+GET http://localhost:8001/admin/nope
