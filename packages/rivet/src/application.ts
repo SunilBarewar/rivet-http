@@ -1,8 +1,9 @@
-import { createServer, IncomingMessage, Server, ServerResponse } from 'node:http';
+import { createServer, Server, ServerResponse } from 'node:http';
+import { Request } from './request.ts';
 import { Response } from './response.ts';
 import type { HttpMethod } from './types.ts';
 
-type RouteHander = (req: IncomingMessage, res: Response) => void;
+type RouteHander = (req: Request, res: Response) => void;
 
 type Route = {
   method: HttpMethod;
@@ -12,9 +13,9 @@ type Route = {
 
 type NextFunction = () => void;
 
-type MiddlewareHandler = (req: IncomingMessage, res: Response, next: NextFunction) => void;
+type MiddlewareHandler = (req: Request, res: Response, next: NextFunction) => void;
 
-type ErrorHandler = (error: unknown, req: IncomingMessage, res: Response) => void;
+type ErrorHandler = (error: unknown, req: Request, res: Response) => void;
 
 const defaultErrorHandler: ErrorHandler = (error, req, res) => {
   res.status(500).json({
@@ -29,20 +30,23 @@ const defaultNotFoundHandler: RouteHander = (req, res) => {
 };
 
 export class Application {
-  private server: Server;
+  private server: Server<typeof Request>;
   private routes: Array<Route> = [];
   private middlewares: Array<MiddlewareHandler> = [];
   private errorHandler: ErrorHandler = defaultErrorHandler;
   private notFoundHandler: RouteHander = defaultNotFoundHandler;
 
   constructor() {
-    this.server = createServer(this.handleRequest.bind(this));
+    this.server = createServer({ IncomingMessage: Request }, this.handleRequest.bind(this));
     this.routes = [];
   }
 
-  private handleRequest(req: IncomingMessage, res: ServerResponse) {
+  private handleRequest(req: Request, res: ServerResponse) {
     const method = req.method;
-    const path = req.url;
+    const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
+    const path = url.pathname;
+
+    req.query = Object.fromEntries(url.searchParams);
 
     const route = this.routes.find((r) => r.path === path && r.method === method);
 
