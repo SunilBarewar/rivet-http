@@ -65,8 +65,18 @@ export class Application {
     this.errorHandler = handler;
   }
 
-  public addMiddleware(handler: Handler) {
-    this.router.addMiddleware(handler);
+  public addMiddleware(handler: Handler): void;
+  public addMiddleware(path: string, handler: Handler): void;
+  public addMiddleware(pathOrHandler: string | Handler, handler?: Handler) {
+    if (typeof pathOrHandler === 'function') {
+      this.router.addMiddleware(pathOrHandler);
+      return;
+    }
+    this.router.addMiddleware(pathOrHandler, handler as Handler);
+  }
+
+  public addRouter(path: string, router: Router) {
+    this.router.addRouter(path, router);
   }
 
   public addNotFoundHandler(handler: NotFoundHandler) {
