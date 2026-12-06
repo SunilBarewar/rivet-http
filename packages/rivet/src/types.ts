@@ -1,5 +1,5 @@
-import type { Request } from './request.ts';
-import type { Response } from './response.ts';
+import type { Request } from './http/request.ts';
+import type { Response } from './http/response.ts';
 
 export type HttpMethod = 'GET' | 'POST' | 'DELETE' | 'PUT' | 'PATCH';
 

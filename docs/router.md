@@ -1,6 +1,6 @@
 # Router internals
 
-How Rivet turns registered routes and middleware into a lookup table, and how a request runs through it. This document describes the algorithms; the code is in `packages/rivet/src/`.
+How Rivet turns registered routes and middleware into a lookup table, and how a request runs through it. This document describes the algorithms; the code is in `packages/rivet/src/`, mostly under `router/`. File paths below are relative to `src/`.
 
 | Section                                                | Covers                                    |
 | ------------------------------------------------------ | ----------------------------------------- |
@@ -25,14 +25,16 @@ Rivet splits routing into two phases that never overlap:
 
 Routers only record registrations. They never see a request. All the work of deciding which handlers apply to which route happens once, in the build phase.
 
-| File             | Role                                                       |
-| ---------------- | ---------------------------------------------------------- |
-| `layer.ts`       | Shape of one registration                                  |
-| `router.ts`      | Records registrations in order; can be frozen              |
-| `compile.ts`     | Turns a router's registrations into `CompiledRoutes`       |
-| `match.ts`       | The only place that defines what a match is (`routeKey`)   |
-| `chain.ts`       | Runs a list of handlers with `next`                        |
-| `application.ts` | Compiles on startup, looks up and runs a chain per request |
+| File                | Role                                                                       |
+| ------------------- | -------------------------------------------------------------------------- |
+| `router/layer.ts`   | Shape of one registration                                                  |
+| `router/router.ts`  | Records registrations in order; can be frozen                              |
+| `router/compile.ts` | `compileRoutes` turns a router's registrations into `CompiledRoutes`       |
+| `router/match.ts`   | The only place that defines what a match is (`routeKey`)                   |
+| `router/chain.ts`   | `runChain` runs a list of handlers with `next`                             |
+| `application.ts`    | Compiles on startup, looks up and runs a chain per request                 |
+| `http/request.ts`   | `Request` class: adds `path`, `query`, `body` to Node's `IncomingMessage`  |
+| `http/response.ts`  | `Response` class: adds `status`, `json`, `send` to Node's `ServerResponse` |
 
 ## 2. Data structures
 
@@ -72,31 +74,31 @@ The output of the build phase.
 
 ## 4. Compile
 
-**Input:** a router. **Output:** `CompiledRoutes`.
+**Function:** `compileRoutes(router)`. **Input:** a router. **Output:** `CompiledRoutes`.
 
 ### Algorithm
 
 ```
 routes = empty map
-active = empty list            // middleware registered so far
+middlewares = empty list       // middleware registered so far
 
 for each layer in router.layers, in order:
     if layer is middleware:
-        append layer.handler to active
+        append layer.handler to middlewares
 
     if layer is route:
         key = routeKey(layer.method, layer.path)
         if key is already in routes:
             throw "Route <key> is registered more than once"
-        routes[key] = copy of active, followed by layer.handler
+        routes[key] = copy of middlewares, followed by layer.handler
 
-return { routes, unmatched: active }
+return { routes, unmatched: middlewares }
 ```
 
 ### Invariants
 
-- **A route gets only the middleware registered before it.** `active` only grows as the walk moves forward, and each route takes a snapshot of it at its own position.
-- **The snapshot is a copy.** Middleware appended to `active` later must not appear in an earlier route's list.
+- **A route gets only the middleware registered before it.** `middlewares` only grows as the walk moves forward, and each route takes a snapshot of it at its own position.
+- **The snapshot is a copy.** Middleware appended to `middlewares` later must not appear in an earlier route's list.
 - **Order is preserved.** Middleware appears in each list in registration order, and the route handler is always last.
 - **Keys are unique.** A duplicate route fails the build instead of being shadowed.
 
@@ -114,13 +116,13 @@ register(timer)
 
 Walk:
 
-| Step | Layer               | `active` after    | Table entry added        |
-| ---- | ------------------- | ----------------- | ------------------------ |
-| 1    | route `GET /a`      | `[]`              | `GET /a` → `[a]`         |
-| 2    | route `GET /b`      | `[]`              | `GET /b` → `[b]`         |
-| 3    | middleware `logger` | `[logger]`        |                          |
-| 4    | route `GET /c`      | `[logger]`        | `GET /c` → `[logger, c]` |
-| 5    | middleware `timer`  | `[logger, timer]` |                          |
+| Step | Layer               | `middlewares` after | Table entry added        |
+| ---- | ------------------- | ------------------- | ------------------------ |
+| 1    | route `GET /a`      | `[]`                | `GET /a` → `[a]`         |
+| 2    | route `GET /b`      | `[]`                | `GET /b` → `[b]`         |
+| 3    | middleware `logger` | `[logger]`          |                          |
+| 4    | route `GET /c`      | `[logger]`          | `GET /c` → `[logger, c]` |
+| 5    | middleware `timer`  | `[logger, timer]`   |                          |
 
 Result:
 
@@ -219,7 +221,7 @@ request arrives
 | A route calling `next()` leads to a 404             | One entry per key, so there is no other route to fall through to                 | No Express-style fallthrough between routes |
 | Duplicate routes throw                              | With one entry per key, the second one could never run                           |                                             |
 | Freeze after compile                                | A late registration would silently never be reachable                            |                                             |
-| Matching lives only in `match.ts`                   | Matching can change (params, a tree) without touching compile or the application |                                             |
+| Matching lives only in `router/match.ts`            | Matching can change (params, a tree) without touching compile or the application |                                             |
 
 ## 9. Planned
 
@@ -231,13 +233,13 @@ Not implemented yet. This section records the intended design so the current str
 - `register(path, handler)`: middleware scoped to a path prefix.
 - Compile becomes recursive and carries two values down the tree:
   - **prefix:** the mount paths joined so far, starting empty at the root.
-  - **active:** the middleware so far, each stored with its full prefix.
-- On a `router` layer, recurse with `prefix + layer.path` and a **copy** of `active`, so middleware registered inside a child router does not leak back to the parent.
-- On a route, include only the active middleware whose prefix matches the route's full path.
+  - **middlewares:** the middleware so far, each stored with its full prefix.
+- On a `router` layer, recurse with `prefix + layer.path` and a **copy** of `middlewares`, so middleware registered inside a child router does not leak back to the parent.
+- On a route, include only the middleware in `middlewares` whose prefix matches the route's full path.
 - Prefix matching works on whole path segments: `/admin` covers `/admin` and `/admin/users`, but not `/administrator`.
 - A router mounted at two paths is walked twice and produces entries under both prefixes.
 - Unmatched requests run the middleware whose prefix matches the request path.
 
 ### Route params
 
-A map only handles exact keys. Params such as `/users/:id` need a lookup by path segment (a radix tree). Only `match.ts` and the lookup change; compile still produces one entry per route.
+A map only handles exact keys. Params such as `/users/:id` need a lookup by path segment (a radix tree). Only `router/match.ts` and the lookup change; compile still produces one entry per route.

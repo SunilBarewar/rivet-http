@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { runChain } from '../src/chain.ts';
-import type { Request } from '../src/request.ts';
-import type { Response } from '../src/response.ts';
-import type { Handler } from '../src/types.ts';
+import { runChain } from '../../src/router/chain.ts';
+import type { Request } from '../../src/http/request.ts';
+import type { Response } from '../../src/http/response.ts';
+import type { Handler } from '../../src/types.ts';
 
 const req = {} as Request;
 const res = {} as Response;

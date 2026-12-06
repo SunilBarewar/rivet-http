@@ -1,10 +1,10 @@
 import { createServer, Server } from 'node:http';
-import { runChain } from './chain.ts';
-import { compileRoutes, type CompiledRoutes } from './compile.ts';
-import { routeKey } from './match.ts';
-import { Request } from './request.ts';
-import { Response } from './response.ts';
-import { Router } from './router.ts';
+import { runChain } from './router/chain.ts';
+import { compileRoutes, type CompiledRoutes } from './router/compile.ts';
+import { routeKey } from './router/match.ts';
+import { Request } from './http/request.ts';
+import { Response } from './http/response.ts';
+import { Router } from './router/router.ts';
 import type { ErrorHandler, Handler, NotFoundHandler } from './types.ts';
 
 const defaultErrorHandler: ErrorHandler = (error, req, res) => {

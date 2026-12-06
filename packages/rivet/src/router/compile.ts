@@ -1,6 +1,6 @@
 import { routeKey } from './match.ts';
 import type { Router } from './router.ts';
-import type { Handler } from './types.ts';
+import type { Handler } from '../types.ts';
 
 export type CompiledRoutes = {
   // Route key -> every handler to run for it, in order (middleware, then route).

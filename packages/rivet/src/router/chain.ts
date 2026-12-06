@@ -1,6 +1,6 @@
-import type { Request } from './request.ts';
-import type { Response } from './response.ts';
-import type { Handler, NextFunction } from './types.ts';
+import type { Request } from '../http/request.ts';
+import type { Response } from '../http/response.ts';
+import type { Handler, NextFunction } from '../types.ts';
 
 /*
   Runs a list of handlers in order. 

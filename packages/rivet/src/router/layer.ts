@@ -1,4 +1,4 @@
-import type { Handler, HttpMethod } from './types.ts';
+import type { Handler, HttpMethod } from '../types.ts';
 
 export type MiddlewareLayer = {
   kind: 'middleware';

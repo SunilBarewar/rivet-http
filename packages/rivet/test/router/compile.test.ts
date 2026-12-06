@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { compileRoutes } from '../src/compile.ts';
-import { Router } from '../src/router.ts';
-import type { Handler } from '../src/types.ts';
+import { compileRoutes } from '../../src/router/compile.ts';
+import { Router } from '../../src/router/router.ts';
+import type { Handler } from '../../src/types.ts';
 
 const handler = (): Handler => () => {};
 

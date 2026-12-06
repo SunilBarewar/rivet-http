@@ -1,5 +1,5 @@
 import type { Layer } from './layer.ts';
-import type { Handler, HttpMethod } from './types.ts';
+import type { Handler, HttpMethod } from '../types.ts';
 
 export class Router {
   private stack: Array<Layer> = [];
