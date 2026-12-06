@@ -25,16 +25,16 @@ Rivet splits routing into two phases that never overlap:
 
 Routers only record registrations. They never see a request. All the work of deciding which handlers apply to which route happens once, in the build phase.
 
-| File                | Role                                                                       |
-| ------------------- | -------------------------------------------------------------------------- |
-| `router/layer.ts`   | Shape of one registration                                                  |
-| `router/router.ts`  | Records registrations in order; can be frozen                              |
-| `router/compile.ts` | `compileRoutes` turns a router's registrations into `CompiledRoutes`       |
-| `router/match.ts`   | The only place that defines what a match is (`routeKey`)                   |
-| `router/chain.ts`   | `runChain` runs a list of handlers with `next`                             |
-| `application.ts`    | Compiles on startup, looks up and runs a chain per request                 |
-| `http/request.ts`   | `Request` class: adds `path`, `query`, `body` to Node's `IncomingMessage`  |
-| `http/response.ts`  | `Response` class: adds `status`, `json`, `send` to Node's `ServerResponse` |
+| File                | Role                                                                         |
+| ------------------- | ---------------------------------------------------------------------------- |
+| `router/layer.ts`   | Shape of one registration                                                    |
+| `router/router.ts`  | Records registrations in order; can be frozen                                |
+| `router/compile.ts` | `compileRoutes` turns a router's registrations into `CompiledRoutes`         |
+| `router/match.ts`   | Path rules, route keys, and `findChain`, which picks the chain for a request |
+| `router/chain.ts`   | `runChain` runs a list of handlers with `next`                               |
+| `application.ts`    | Compiles on startup, looks up and runs a chain per request                   |
+| `http/request.ts`   | `Request` class: adds `path`, `query`, `body` to Node's `IncomingMessage`    |
+| `http/response.ts`  | `Response` class: adds `status`, `json`, `send` to Node's `ServerResponse`   |
 
 ## 2. Data structures
 
@@ -61,10 +61,10 @@ Routes and middleware share one signature: `(req, res, next)`. A route handler u
 
 The output of the build phase.
 
-| Field       | Type                       | Meaning                                                                                          |
-| ----------- | -------------------------- | ------------------------------------------------------------------------------------------------ |
-| `routes`    | `Map<routeKey, Handler[]>` | For each route, every handler to run: the middleware that applies to it, then the route handler  |
-| `unmatched` | `Handler[]`                | The handlers to run when no route matches: middleware that applies to every path (`/`), in order |
+| Field       | Type                       | Meaning                                                                                               |
+| ----------- | -------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `routes`    | `Map<routeKey, Handler[]>` | For each route, every handler to run: the middleware that applies to it, then the route handler       |
+| `unmatched` | `Handler[]`                | Middleware for every path (full prefix `/`), in walk order. Runs before the 404 when no route matches |
 
 ## 3. Registration
 
@@ -167,7 +167,7 @@ app:    addMiddleware(logger), addRouter('/admin', admin), get('/health', health
 | `GET /admin/users/list` | `[logger, auth, list]`      |
 | `GET /health`           | `[logger, health]`          |
 
-`auth` is stored with prefix `/admin`, so it is not in `/health`'s chain. `unmatched` is `[logger]`.
+`auth` is stored with prefix `/admin`, so it is not in `/health`'s chain. `unmatched` is `[logger]`: `auth` applies only under `/admin`, so it never runs for a 404.
 
 Mounting records where a router sits, not what is in it: routes added to a child after `addRouter` still compile, because nothing is read until `listen()`.
 
@@ -177,11 +177,19 @@ Mounting records where a router sits, not what is in it: routes added to a child
 
 ## 5. Lookup
 
-Matching is strict: a route matches only when the method and the path are exactly equal.
+**Function:** `findChain(compiled, method, path)` in `router/match.ts`. The application calls only this; it knows nothing about keys or prefixes.
 
-1. `routeKey(method, path)` builds the key, currently `"<METHOD> <path>"`, for example `GET /users`.
-2. The compile step uses `routeKey` to store routes, and the application uses it to look them up, so both sides always agree on what a match is.
-3. The application looks up `routeKey(req.method, req.path)`. If there is no entry, it uses `unmatched`.
+1. Look up `routeKey(method, path)` in `routes`. Matching is strict: the method and the full path must be exactly equal. If there is an entry, return its chain.
+2. Otherwise, return `unmatched`: only middleware for every path. The chain ends without a route, so the not-found handler runs after it.
+
+| Request (for the nested example in section 4) | Chain                                           |
+| --------------------------------------------- | ----------------------------------------------- |
+| `GET /admin/dashboard`                        | `[logger, auth, dashboard]` (from `routes`)     |
+| `GET /admin/nope`                             | `[logger]`, then 404                            |
+| `GET /blog`                                   | `[logger]`, then 404                            |
+| `POST /admin/dashboard`                       | `[logger]`, then 404 (known path, wrong method) |
+
+Middleware registered after every route (like `timer` in the first example) is in `unmatched`, so it still runs for 404s.
 
 `req.path` is the URL path without the query string. `/users?page=2` looks up `GET /users`. A trailing slash is significant: `/users/` does not match `/users`.
 
@@ -243,7 +251,7 @@ request arrives
   → Node creates Request and Response (custom classes passed to createServer)
   → parse URL: set req.path and req.query
   → compile() returns the table (already built at startup)
-  → chain = routes[routeKey(method, path)], or unmatched if no entry
+  → chain = findChain(compiled, method, path)
   → runChain(chain, req, res, done)
       → handlers run in order through next
       → a handler responds          → finished
@@ -253,23 +261,19 @@ request arrives
 
 ## 8. Design decisions
 
-| Decision                                            | Why                                                                              | Trade-off                                   |
-| --------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------- |
-| Compile once instead of walking routers per request | One lookup per request; routing logic is easy to test without HTTP               | Routes can't be added after startup         |
-| Middleware order decided at build time (snapshots)  | Registration order becomes execution order, with no per-request checks           | A route's list is fixed once built          |
-| Unmatched requests run all middleware               | Loggers and similar middleware see every request, including 404s                 |                                             |
-| A route calling `next()` leads to a 404             | One entry per key, so there is no other route to fall through to                 | No Express-style fallthrough between routes |
-| Duplicate routes throw                              | With one entry per key, the second one could never run                           |                                             |
-| Freeze after compile                                | A late registration would silently never be reachable                            |                                             |
-| Matching lives only in `router/match.ts`            | Matching can change (params, a tree) without touching compile or the application |                                             |
+| Decision                                              | Why                                                                                                                                             | Trade-off                                   |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| Compile once instead of walking routers per request   | One lookup per request; routing logic is easy to test without HTTP                                                                              | Routes can't be added after startup         |
+| Middleware order decided at build time (snapshots)    | Registration order becomes execution order, with no per-request checks                                                                          | A route's list is fixed once built          |
+| Unmatched requests run only middleware for every path | Loggers and CORS still see 404s; scoped middleware (auth, validation) never runs for a path with no route, so `/admin/nope` is a 404, not a 401 |                                             |
+| A route calling `next()` leads to a 404               | One entry per key, so there is no other route to fall through to                                                                                | No Express-style fallthrough between routes |
+| Duplicate routes throw                                | With one entry per key, the second one could never run                                                                                          |                                             |
+| Freeze after compile                                  | A late registration would silently never be reachable                                                                                           |                                             |
+| Matching lives only in `router/match.ts`              | Matching can change (params, a tree) without touching compile or the application                                                                |                                             |
 
 ## 9. Planned
 
 Not implemented yet. This section records the intended design so the current structure stays compatible with it.
-
-### Scoped middleware for unmatched requests
-
-`unmatched` currently holds only middleware whose prefix is `/`. Scoped middleware (such as `auth` at `/admin`) doesn't run for a 404 under its path yet. The plan: keep every `{ prefix, handler }` entry from the walk, and on a miss run the ones whose prefix matches the request path. The lookup moves from `application.ts` into `router/`, so the application knows nothing about keys or prefixes.
 
 ### Application API
 

@@ -1,3 +1,6 @@
+import type { CompiledRoutes } from './compile.ts';
+import type { Handler } from '../types.ts';
+
 /*
   Paths are expected to start with '/'.
   An empty prefix ('') means the root.
@@ -45,4 +48,12 @@ export function matchesPrefix(prefix: string, path: string): boolean {
   if (base === '') return true;
 
   return path === base || path.startsWith(`${base}/`);
+}
+
+export function findChain(
+  compiled: CompiledRoutes,
+  method: string,
+  path: string,
+): ReadonlyArray<Handler> {
+  return compiled.routes.get(routeKey(method, path)) ?? compiled.unmatched;
 }

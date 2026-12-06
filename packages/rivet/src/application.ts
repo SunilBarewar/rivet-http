@@ -1,7 +1,7 @@
 import { createServer, Server } from 'node:http';
 import { runChain } from './router/chain.ts';
 import { compileRoutes, type CompiledRoutes } from './router/compile.ts';
-import { routeKey } from './router/match.ts';
+import { findChain } from './router/match.ts';
 import { Request } from './http/request.ts';
 import { Response } from './http/response.ts';
 import { Router } from './router/router.ts';
@@ -39,8 +39,7 @@ export class Application {
     req.path = url.pathname;
     req.query = Object.fromEntries(url.searchParams);
 
-    const compiled = this.compile();
-    const chain = compiled.routes.get(routeKey(req.method ?? '', req.path)) ?? compiled.unmatched;
+    const chain = findChain(this.compile(), req.method ?? '', req.path);
 
     // If the chain runs out, nobody handled the request (404). If a handler
     // passed an error, use the error handler.

@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { assertValidPath, joinPaths, matchesPrefix, routeKey } from '../../src/router/match.ts';
+import { compileRoutes } from '../../src/router/compile.ts';
+import {
+  assertValidPath,
+  findChain,
+  joinPaths,
+  matchesPrefix,
+  routeKey,
+} from '../../src/router/match.ts';
+import { Router } from '../../src/router/router.ts';
+import type { Handler } from '../../src/types.ts';
 
 describe('routeKey', () => {
   it('combines method and path', () => {
@@ -65,5 +74,54 @@ describe('assertValidPath', () => {
 
   it.each(['//', '//admin', '/admin//users'])('rejects %j with a double slash', (path) => {
     expect(() => assertValidPath(path)).toThrow('paths cannot contain "//"');
+  });
+});
+
+const handler = (): Handler => () => {};
+
+function setup() {
+  const app = new Router();
+  const admin = new Router();
+  const [logger, auth, dashboard, timer] = [handler(), handler(), handler(), handler()];
+
+  admin.addMiddleware(auth);
+  admin.get('/dashboard', dashboard);
+
+  app.addMiddleware(logger);
+  app.addRouter('/admin', admin);
+  app.addMiddleware(timer);
+
+  return { compiled: compileRoutes(app), logger, auth, dashboard, timer };
+}
+
+describe('findChain', () => {
+  it('returns the compiled chain for a matching route', () => {
+    const { compiled, logger, auth, dashboard } = setup();
+
+    expect(findChain(compiled, 'GET', '/admin/dashboard')).toEqual([logger, auth, dashboard]);
+  });
+
+  it('runs only middleware for every path when no route matches', () => {
+    const { compiled, logger, timer } = setup();
+
+    expect(findChain(compiled, 'GET', '/admin/nope')).toEqual([logger, timer]);
+    expect(findChain(compiled, 'GET', '/blog')).toEqual([logger, timer]);
+  });
+
+  it('treats a known path with the wrong method as unmatched', () => {
+    const { compiled, logger, timer } = setup();
+
+    expect(findChain(compiled, 'POST', '/admin/dashboard')).toEqual([logger, timer]);
+  });
+
+  it('counts middleware in a router mounted at / as every-path middleware', () => {
+    const app = new Router();
+    const shared = new Router();
+    const cors = handler();
+
+    shared.addMiddleware(cors);
+    app.addRouter('/', shared);
+
+    expect(findChain(compileRoutes(app), 'GET', '/nope')).toEqual([cors]);
   });
 });

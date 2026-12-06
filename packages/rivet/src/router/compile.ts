@@ -5,6 +5,7 @@ import type { Handler } from '../types.ts';
 export type CompiledRoutes = {
   // Route key -> every handler to run for it, in order (middleware, then route).
   routes: Map<string, Array<Handler>>;
+  // Middleware for every path ('/'), run before the 404 when no route matches.
   unmatched: Array<Handler>;
 };
 
@@ -40,8 +41,6 @@ export function compileRoutes(root: Router): CompiledRoutes {
       if (layer.kind === 'middleware') {
         const scoped = { prefix: joinPaths(prefix, layer.path), handler: layer.handler };
         middlewares.push(scoped);
-
-        // Scoped middleware for unmatched requests comes in step 3e.
         if (scoped.prefix === '/') unmatched.push(layer.handler);
         continue;
       }
