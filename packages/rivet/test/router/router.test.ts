@@ -3,6 +3,7 @@ import { Router } from '../../src/router/router.ts';
 import type { Handler } from '../../src/types.ts';
 
 const handler: Handler = () => {};
+const makeHandler = (): Handler => () => {};
 
 describe('Router.addMiddleware', () => {
   it('adds middleware for every path', () => {
@@ -39,6 +40,35 @@ describe('Router.addRouter', () => {
     const router = new Router();
     // @ts-expect-error: not a Router, checked at runtime too
     expect(() => router.addRouter('/admin', handler)).toThrow("addRouter('/admin') needs a Router");
+  });
+});
+
+describe('Router routes', () => {
+  it('stores every handler of a route, in order', () => {
+    const router = new Router();
+    const first = makeHandler();
+    const second = makeHandler();
+
+    router.get('/users', first, second);
+
+    expect(router.layers).toEqual([
+      { kind: 'route', method: 'GET', path: '/users', handlers: [first, second] },
+    ]);
+  });
+
+  it('throws when a route has no handler', () => {
+    const router = new Router();
+
+    expect(() => router.get('/users')).toThrow('GET /users needs at least one handler');
+  });
+
+  it('throws when a handler is not a function', () => {
+    const router = new Router();
+
+    // @ts-expect-error: not a handler, checked at runtime too
+    expect(() => router.post('/users', handler, 'oops')).toThrow(
+      'POST /users: every handler must be a function',
+    );
   });
 });
 

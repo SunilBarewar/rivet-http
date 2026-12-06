@@ -83,24 +83,24 @@ export class Application {
     this.notFoundHandler = handler;
   }
 
-  public get(path: string, handler: Handler) {
-    this.router.get(path, handler);
+  public get(path: string, ...handlers: Array<Handler>) {
+    this.router.get(path, ...handlers);
   }
 
-  public post(path: string, handler: Handler) {
-    this.router.post(path, handler);
+  public post(path: string, ...handlers: Array<Handler>) {
+    this.router.post(path, ...handlers);
   }
 
-  public put(path: string, handler: Handler) {
-    this.router.put(path, handler);
+  public put(path: string, ...handlers: Array<Handler>) {
+    this.router.put(path, ...handlers);
   }
 
-  public patch(path: string, handler: Handler) {
-    this.router.patch(path, handler);
+  public patch(path: string, ...handlers: Array<Handler>) {
+    this.router.patch(path, ...handlers);
   }
 
-  public delete(path: string, handler: Handler) {
-    this.router.delete(path, handler);
+  public delete(path: string, ...handlers: Array<Handler>) {
+    this.router.delete(path, ...handlers);
   }
 
   public listen(port: number, cb: () => void) {

@@ -42,11 +42,11 @@ Routers only record registrations. They never see a request. All the work of dec
 
 A layer is a plain record of one registration. It has no behavior.
 
-| Kind         | Fields                      | Created by                                                               |
-| ------------ | --------------------------- | ------------------------------------------------------------------------ |
-| `middleware` | `path`, `handler`           | `router.addMiddleware(handler)` or `router.addMiddleware(path, handler)` |
-| `route`      | `method`, `path`, `handler` | `router.get/post/put/patch/delete(path, handler)`                        |
-| `router`     | `path`, `router`            | `router.addRouter(path, router)`                                         |
+| Kind         | Fields                       | Created by                                                               |
+| ------------ | ---------------------------- | ------------------------------------------------------------------------ |
+| `middleware` | `path`, `handler`            | `router.addMiddleware(handler)` or `router.addMiddleware(path, handler)` |
+| `route`      | `method`, `path`, `handlers` | `router.get/post/put/patch/delete(path, ...handlers)` (at least one)     |
+| `router`     | `path`, `router`             | `router.addRouter(path, router)`                                         |
 
 ### Router
 
@@ -55,16 +55,16 @@ A layer is a plain record of one registration. It has no behavior.
 
 ### Handler
 
-Routes and middleware share one signature: `(req, res, next)`. A route handler usually responds and ignores `next`; a middleware usually does its work and calls `next()`.
+Routes and middleware share one signature: `(req, res, next)`. A route handler usually responds and ignores `next`; a middleware usually does its work and calls `next()`. A route can have several handlers (`get('/users', authenticate, list)`); all but the last usually call `next()`.
 
 ### CompiledRoutes
 
 The output of the build phase.
 
-| Field       | Type                       | Meaning                                                                                               |
-| ----------- | -------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `routes`    | `Map<routeKey, Handler[]>` | For each route, every handler to run: the middleware that applies to it, then the route handler       |
-| `unmatched` | `Handler[]`                | Middleware for every path (full prefix `/`), in walk order. Runs before the 404 when no route matches |
+| Field       | Type                       | Meaning                                                                                                |
+| ----------- | -------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `routes`    | `Map<routeKey, Handler[]>` | For each route, every handler to run: the middleware that applies to it, then the route's own handlers |
+| `unmatched` | `Handler[]`                | Middleware for every path (full prefix `/`), in walk order. Runs before the 404 when no route matches  |
 
 ## 3. Registration
 
@@ -106,7 +106,7 @@ walk(router, prefix, inherited, ancestors):
             if key is already in routes:
                 throw "Route <key> is registered more than once"
             chain = handlers of middlewares whose prefix matches fullPath, in order
-            routes[key] = chain, followed by layer.handler
+            routes[key] = chain, followed by layer.handlers
 
 walk(root, '', [], [])
 return { routes, unmatched }
@@ -116,7 +116,7 @@ return { routes, unmatched }
 
 - **A route gets only the middleware registered before it.** `middlewares` only grows as the walk moves forward, and each route takes a snapshot of it at its own position.
 - **The snapshot is a copy.** Middleware appended to `middlewares` later must not appear in an earlier route's list.
-- **Order is preserved.** Middleware appears in each list in registration order, and the route handler is always last.
+- **Order is preserved.** Middleware appears in each list in registration order, and the route's own handlers always come last, in the order they were given.
 - **Keys are unique.** A duplicate route fails the build instead of being shadowed, including across routers (`/admin` + `/users` clashes with a root `/admin/users`).
 - **Scoped middleware applies by whole segments.** `/admin` middleware reaches `/admin/dashboard`, not `/administrator` (see `matchesPrefix`).
 - **Child middleware doesn't leak out.** Each `walk` copies `inherited`, so middleware added inside a child router never reaches the parent's later routes.

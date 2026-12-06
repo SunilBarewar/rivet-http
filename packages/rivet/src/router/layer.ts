@@ -11,7 +11,7 @@ export type RouteLayer = {
   kind: 'route';
   method: HttpMethod;
   path: string;
-  handler: Handler;
+  handlers: Array<Handler>;
 };
 
 export type RouterLayer = {

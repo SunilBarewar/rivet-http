@@ -104,11 +104,11 @@ The package also exports the `Router` class and these types for writing handlers
 
 | Method                                         | Description                                                                                              |
 | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `app.get(path, handler)`                       | Register a `GET` route                                                                                   |
-| `app.post(path, handler)`                      | Register a `POST` route                                                                                  |
-| `app.put(path, handler)`                       | Register a `PUT` route                                                                                   |
-| `app.patch(path, handler)`                     | Register a `PATCH` route                                                                                 |
-| `app.delete(path, handler)`                    | Register a `DELETE` route                                                                                |
+| `app.get(path, ...handlers)`                   | Register a `GET` route                                                                                   |
+| `app.post(path, ...handlers)`                  | Register a `POST` route                                                                                  |
+| `app.put(path, ...handlers)`                   | Register a `PUT` route                                                                                   |
+| `app.patch(path, ...handlers)`                 | Register a `PATCH` route                                                                                 |
+| `app.delete(path, ...handlers)`                | Register a `DELETE` route                                                                                |
 | `app.addMiddleware(handler)`                   | Add middleware for every path                                                                            |
 | `app.addMiddleware(path, handler)`             | Add middleware for `path` and everything below it (`/admin` covers `/admin/users`, not `/administrator`) |
 | `app.addRouter(path, router)`                  | Mount a router at `path`                                                                                 |
@@ -117,13 +117,15 @@ The package also exports the `Router` class and these types for writing handlers
 | `app.listen(port, callback)`                   | Start the server                                                                                         |
 | `app.close()`                                  | Stop the server                                                                                          |
 
+A route takes one or more handlers. They run in order after any middleware, and each one calls `next()` to pass to the next, so `app.post('/users', authenticate, validate, createUser)` works like route-specific middleware.
+
 Paths must start with `/`. Middleware and routes run in the order they were registered: a middleware applies only to routes registered after it. When no route matches, only middleware for every path runs (so loggers see 404s), then the 404 handler; scoped middleware does not run.
 
 Routes are built once when `listen()` is called. Registering a route, middleware or router after that throws, and so does registering the same method and path twice.
 
 ### Router
 
-`new Router()` creates a router with the same methods as the app for routes and middleware: `get`, `post`, `put`, `patch`, `delete`, `addMiddleware` and `addRouter`. Paths inside a router are relative to where it is mounted, so a router can be mounted inside another router, or at more than one path.
+`new Router()` creates a router with the same methods as the app for routes and middleware: `get`, `post`, `put`, `patch`, `delete` (each taking one or more handlers), `addMiddleware` and `addRouter`. Paths inside a router are relative to where it is mounted, so a router can be mounted inside another router, or at more than one path.
 
 ### Request
 

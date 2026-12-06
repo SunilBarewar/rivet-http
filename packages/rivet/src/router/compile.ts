@@ -60,7 +60,7 @@ export function compileRoutes(root: Router): CompiledRoutes {
         .filter((middleware) => matchesPrefix(middleware.prefix, fullPath))
         .map((middleware) => middleware.handler);
 
-      routes.set(key, [...chain, layer.handler]);
+      routes.set(key, [...chain, ...layer.handlers]);
     }
   };
 

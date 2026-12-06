@@ -96,6 +96,24 @@ describe('compileRoutes', () => {
     expect(routes.get('GET /administrator')).toEqual([administrator]);
     expect(unmatched).toEqual([]);
   });
+
+  it('puts every route handler after the middleware, in order', () => {
+    const router = new Router();
+    const logger = handler();
+    const authenticate = handler();
+    const validate = handler();
+    const create = handler();
+
+    router.addMiddleware(logger);
+    router.post('/users', authenticate, validate, create);
+
+    expect(compileRoutes(router).routes.get('POST /users')).toEqual([
+      logger,
+      authenticate,
+      validate,
+      create,
+    ]);
+  });
 });
 
 describe('compileRoutes with nested routers', () => {

@@ -50,28 +50,38 @@ export class Router {
     this.addLayer({ kind: 'router', path, router });
   }
 
-  private addRoute(method: HttpMethod, path: string, handler: Handler) {
+  /*
+    get('/users', listUsers)
+    get('/users', authenticate, validate, listUsers)   run in order, each calls next()
+  */
+  private addRoute(method: HttpMethod, path: string, handlers: Array<Handler>) {
     assertValidPath(path);
-    this.addLayer({ kind: 'route', method, path, handler });
+    if (handlers.length === 0) {
+      throw new TypeError(`${method} ${path} needs at least one handler`);
+    }
+    if (handlers.some((handler) => typeof handler !== 'function')) {
+      throw new TypeError(`${method} ${path}: every handler must be a function`);
+    }
+    this.addLayer({ kind: 'route', method, path, handlers });
   }
 
-  public get(path: string, handler: Handler) {
-    this.addRoute('GET', path, handler);
+  public get(path: string, ...handlers: Array<Handler>) {
+    this.addRoute('GET', path, handlers);
   }
 
-  public post(path: string, handler: Handler) {
-    this.addRoute('POST', path, handler);
+  public post(path: string, ...handlers: Array<Handler>) {
+    this.addRoute('POST', path, handlers);
   }
 
-  public put(path: string, handler: Handler) {
-    this.addRoute('PUT', path, handler);
+  public put(path: string, ...handlers: Array<Handler>) {
+    this.addRoute('PUT', path, handlers);
   }
 
-  public patch(path: string, handler: Handler) {
-    this.addRoute('PATCH', path, handler);
+  public patch(path: string, ...handlers: Array<Handler>) {
+    this.addRoute('PATCH', path, handlers);
   }
 
-  public delete(path: string, handler: Handler) {
-    this.addRoute('DELETE', path, handler);
+  public delete(path: string, ...handlers: Array<Handler>) {
+    this.addRoute('DELETE', path, handlers);
   }
 }
