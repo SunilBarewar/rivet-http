@@ -1,3 +1,7 @@
+### HTML page
+GET http://localhost:8001/
+
+### Users
 GET http://localhost:8001/users
 
 ### POST

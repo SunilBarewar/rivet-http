@@ -10,7 +10,7 @@ Rivet has no runtime dependencies. It is written in TypeScript and runs directly
 - Middleware chain with `next()`, global or scoped to a path
 - Nested routers mounted at a path
 - Query string parsing into `req.query`
-- Response helpers: `res.json()`, `res.send()` and chainable `res.status()`
+- Response helpers: `res.json()`, `res.send()`, `res.sendFile()` and chainable `res.status()`
 - Custom error handler for errors thrown in routes or middleware
 - Custom 404 handler
 
@@ -149,13 +149,24 @@ app.get('/users', (req, res) => {
 
 `res` is an instance of Rivet's `Response` class, which extends Node's [`ServerResponse`](https://nodejs.org/api/http.html#class-httpserverresponse). Everything on `ServerResponse` is available, such as `res.statusCode`, `res.setHeader()` and `res.write()`, plus these helpers:
 
-| Method             | Description                                               |
-| ------------------ | --------------------------------------------------------- |
-| `res.status(code)` | Set the status code. Returns `res`, so it can be chained. |
-| `res.json(data)`   | Send `data` as JSON and end the response                  |
-| `res.send(text)`   | Send `text` as plain text and end the response            |
+| Method                         | Description                                               |
+| ------------------------------ | --------------------------------------------------------- |
+| `res.status(code)`             | Set the status code. Returns `res`, so it can be chained. |
+| `res.json(data)`               | Send `data` as JSON and end the response                  |
+| `res.send(text)`               | Send `text` as plain text and end the response            |
+| `res.sendFile(path, onError?)` | Send a file, such as an HTML page, and end the response   |
 
-`res.json()` and `res.send()` end the response, so call only one of them per request. Calling either after the response has been sent throws `ERR_HTTP_HEADERS_SENT`.
+`res.sendFile()` sets `content-type` from the file extension (`.html` is sent as `text/html`) and keeps any status set with `res.status()`. If the file can't be read, it calls `onError` with the error. Pass `next` as `onError` to send the error to the error handler. Without `onError`, a missing file gets a `404` and any other read error gets a `500`. Use a fixed path: passing a path built from request input could let a client read any file on the server.
+
+```ts
+import { join } from 'node:path';
+
+app.get('/', (req, res, next) => {
+  res.sendFile(join(import.meta.dirname, 'views', 'index.html'), next);
+});
+```
+
+`res.json()`, `res.send()` and `res.sendFile()` end the response, so call only one of them per request. Calling either after the response has been sent throws `ERR_HTTP_HEADERS_SENT`.
 
 ## Current limitations
 

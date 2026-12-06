@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import rivet from 'rivet';
 import { adminRouter } from './routes/admin.ts';
 
@@ -7,6 +8,10 @@ app.addMiddleware((req, res, next) => {
   console.log('Middlerware executed');
 
   next();
+});
+
+app.get('/', (req, res, next) => {
+  res.sendFile(join(import.meta.dirname, 'views', 'index.html'), next);
 });
 
 app.get('/users', (req, res) => {
