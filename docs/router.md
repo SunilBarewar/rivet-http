@@ -275,10 +275,6 @@ request arrives
 
 Not implemented yet. This section records the intended design so the current structure stays compatible with it.
 
-### Application API
-
-`Application` needs the same `addMiddleware(path, handler)` and `addRouter(path, router)` forms as `Router`, and `Router` must be exported so users can create one.
-
 ### Route params
 
 A map only handles exact keys. Params such as `/users/:id` need a lookup by path segment (a radix tree). Only `router/match.ts` and the lookup change; compile still produces one entry per route.

@@ -7,7 +7,8 @@ Rivet has no runtime dependencies. It is written in TypeScript and runs directly
 ## Features
 
 - Routing for `GET`, `POST`, `PUT`, `PATCH` and `DELETE`
-- Middleware chain with `next()`
+- Middleware chain with `next()`, global or scoped to a path
+- Nested routers mounted at a path
 - Query string parsing into `req.query`
 - Response helpers: `res.json()`, `res.send()` and chainable `res.status()`
 - Custom error handler for errors thrown in routes or middleware
@@ -38,11 +39,11 @@ curl http://localhost:8001/users
 ## Usage
 
 ```ts
-import rivet from 'rivet';
+import rivet, { Router } from 'rivet';
 
 const app = rivet();
 
-// Middleware runs before every matched route
+// Middleware runs for routes registered after it
 app.addMiddleware((req, res, next) => {
   console.log(`${req.method} ${req.url}`);
   next();
@@ -60,6 +61,20 @@ app.post('/users', (req, res) => {
 app.delete('/users', (req, res) => {
   res.send('Deleted');
 });
+
+// Nested router, mounted at /admin
+const admin = new Router();
+
+admin.addMiddleware((req, res, next) => {
+  // runs only for /admin routes
+  next();
+});
+
+admin.get('/dashboard', (req, res) => {
+  res.json({ page: 'dashboard' }); // GET /admin/dashboard
+});
+
+app.addRouter('/admin', admin);
 
 // Called when a route or middleware throws
 app.addErrorHandler((error, req, res) => {
@@ -83,20 +98,32 @@ app.listen(8001, () => {
 
 Creates and returns a new application.
 
+The package also exports the `Router` class and these types for writing handlers in other files: `Handler`, `NextFunction`, `ErrorHandler`, `NotFoundHandler`, `Request`, `Response` and `Application`.
+
 ### Application
 
-| Method                                         | Description                                                                                                                 |
-| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `app.get(path, handler)`                       | Register a `GET` route                                                                                                      |
-| `app.post(path, handler)`                      | Register a `POST` route                                                                                                     |
-| `app.put(path, handler)`                       | Register a `PUT` route                                                                                                      |
-| `app.patch(path, handler)`                     | Register a `PATCH` route                                                                                                    |
-| `app.delete(path, handler)`                    | Register a `DELETE` route                                                                                                   |
-| `app.addMiddleware((req, res, next) => {})`    | Add a middleware. Middleware runs in the order it was added. Call `next()` to continue to the next middleware or the route. |
-| `app.addErrorHandler((error, req, res) => {})` | Replace the default error handler, which responds with `500`                                                                |
-| `app.addNotFoundHandler((req, res) => {})`     | Replace the default 404 handler                                                                                             |
-| `app.listen(port, callback)`                   | Start the server                                                                                                            |
-| `app.close()`                                  | Stop the server                                                                                                             |
+| Method                                         | Description                                                                                              |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `app.get(path, handler)`                       | Register a `GET` route                                                                                   |
+| `app.post(path, handler)`                      | Register a `POST` route                                                                                  |
+| `app.put(path, handler)`                       | Register a `PUT` route                                                                                   |
+| `app.patch(path, handler)`                     | Register a `PATCH` route                                                                                 |
+| `app.delete(path, handler)`                    | Register a `DELETE` route                                                                                |
+| `app.addMiddleware(handler)`                   | Add middleware for every path                                                                            |
+| `app.addMiddleware(path, handler)`             | Add middleware for `path` and everything below it (`/admin` covers `/admin/users`, not `/administrator`) |
+| `app.addRouter(path, router)`                  | Mount a router at `path`                                                                                 |
+| `app.addErrorHandler((error, req, res) => {})` | Replace the default error handler, which responds with `500`                                             |
+| `app.addNotFoundHandler((req, res) => {})`     | Replace the default 404 handler                                                                          |
+| `app.listen(port, callback)`                   | Start the server                                                                                         |
+| `app.close()`                                  | Stop the server                                                                                          |
+
+Paths must start with `/`. Middleware and routes run in the order they were registered: a middleware applies only to routes registered after it. When no route matches, only middleware for every path runs (so loggers see 404s), then the 404 handler; scoped middleware does not run.
+
+Routes are built once when `listen()` is called. Registering a route, middleware or router after that throws, and so does registering the same method and path twice.
+
+### Router
+
+`new Router()` creates a router with the same methods as the app for routes and middleware: `get`, `post`, `put`, `patch`, `delete`, `addMiddleware` and `addRouter`. Paths inside a router are relative to where it is mounted, so a router can be mounted inside another router, or at more than one path.
 
 ### Request
 
@@ -135,7 +162,6 @@ Rivet is a work in progress. It does not yet support:
 - Route parameters (`/users/:id`); paths must match exactly (the query string is ignored when matching)
 - Request body parsing (`req.body` is always `undefined`)
 - Errors from `async` handlers (only errors thrown synchronously reach the error handler)
-- Middleware for unmatched routes (middleware runs only when a route matches)
 
 ## Project structure
 
