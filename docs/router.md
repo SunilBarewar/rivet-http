@@ -42,10 +42,11 @@ Routers only record registrations. They never see a request. All the work of dec
 
 A layer is a plain record of one registration. It has no behavior.
 
-| Kind         | Fields                      | Created by                                              |
-| ------------ | --------------------------- | ------------------------------------------------------- |
-| `middleware` | `path`, `handler`           | `router.register(handler)` (path is always `/` for now) |
-| `route`      | `method`, `path`, `handler` | `router.get/post/put/patch/delete(path, handler)`       |
+| Kind         | Fields                      | Created by                                                                   |
+| ------------ | --------------------------- | ---------------------------------------------------------------------------- |
+| `middleware` | `path`, `handler`           | `router.addMiddleware(handler)` or `router.addMiddleware(path, handler)`     |
+| `route`      | `method`, `path`, `handler` | `router.get/post/put/patch/delete(path, handler)`                            |
+| `router`     | `path`, `router`            | `router.addRouter(path, router)` (not compiled until nested routing is done) |
 
 ### Router
 
@@ -67,7 +68,7 @@ The output of the build phase.
 
 ## 3. Registration
 
-1. Each call to `register`, `get`, `post`, etc. builds a layer and appends it to the router's stack.
+1. Each call to `addMiddleware`, `addRouter`, `get`, `post`, etc. builds a layer and appends it to the router's stack.
 2. If the router is frozen, the call throws `Cannot register routes or middleware after the app has started`.
 
 **Why freeze:** the table is built once. A route registered after that would never be in the table and would silently return 404. Throwing makes the mistake visible.
@@ -109,9 +110,9 @@ Registrations, in order:
 ```
 get('/a', a)
 get('/b', b)
-register(logger)
+addMiddleware(logger)
 get('/c', c)
-register(timer)
+addMiddleware(timer)
 ```
 
 Walk:
@@ -229,8 +230,8 @@ Not implemented yet. This section records the intended design so the current str
 
 ### Nested routers and scoped middleware
 
-- New layer kind `router`: `{ path, router }`, created by `register(path, router)`.
-- `register(path, handler)`: middleware scoped to a path prefix.
+- New layer kind `router`: `{ path, router }`, created by `addRouter(path, router)`.
+- `addMiddleware(path, handler)`: middleware scoped to a path prefix.
 - Compile becomes recursive and carries two values down the tree:
   - **prefix:** the mount paths joined so far, starting empty at the root.
   - **middlewares:** the middleware so far, each stored with its full prefix.

@@ -1,4 +1,5 @@
 import type { Layer } from './layer.ts';
+import { assertValidPath } from './match.ts';
 import type { Handler, HttpMethod } from '../types.ts';
 
 export class Router {
@@ -22,11 +23,35 @@ export class Router {
     this.stack.push(layer);
   }
 
-  public register(handler: Handler) {
-    this.addLayer({ kind: 'middleware', path: '/', handler });
+  /*
+    addMiddleware(handler)          runs for every path
+    addMiddleware('/admin', handler) runs for '/admin' and below
+  */
+  public addMiddleware(handler: Handler): void;
+  public addMiddleware(path: string, handler: Handler): void;
+  public addMiddleware(pathOrHandler: string | Handler, handler?: Handler) {
+    if (typeof pathOrHandler === 'function') {
+      this.addLayer({ kind: 'middleware', path: '/', handler: pathOrHandler });
+      return;
+    }
+
+    assertValidPath(pathOrHandler);
+    if (typeof handler !== 'function') {
+      throw new TypeError(`addMiddleware('${pathOrHandler}') needs a handler`);
+    }
+    this.addLayer({ kind: 'middleware', path: pathOrHandler, handler });
+  }
+
+  public addRouter(path: string, router: Router) {
+    assertValidPath(path);
+    if (!(router instanceof Router)) {
+      throw new TypeError(`addRouter('${path}') needs a Router`);
+    }
+    this.addLayer({ kind: 'router', path, router });
   }
 
   private addRoute(method: HttpMethod, path: string, handler: Handler) {
+    assertValidPath(path);
     this.addLayer({ kind: 'route', method, path, handler });
   }
 

@@ -15,7 +15,7 @@ describe('compileRoutes', () => {
 
     router.get('/a', a);
     router.get('/b', b);
-    router.register(logger);
+    router.addMiddleware(logger);
     router.get('/c', c);
 
     const { routes } = compileRoutes(router);
@@ -31,8 +31,8 @@ describe('compileRoutes', () => {
     const second = handler();
     const route = handler();
 
-    router.register(first);
-    router.register(second);
+    router.addMiddleware(first);
+    router.addMiddleware(second);
     router.get('/x', route);
 
     expect(compileRoutes(router).routes.get('GET /x')).toEqual([first, second, route]);
@@ -54,9 +54,9 @@ describe('compileRoutes', () => {
     const early = handler();
     const late = handler();
 
-    router.register(early);
+    router.addMiddleware(early);
     router.get('/a', handler());
-    router.register(late);
+    router.addMiddleware(late);
 
     expect(compileRoutes(router).unmatched).toEqual([early, late]);
   });
@@ -74,6 +74,16 @@ describe('compileRoutes', () => {
     router.freeze();
 
     expect(() => router.get('/late', handler())).toThrow('after the app has started');
-    expect(() => router.register(handler())).toThrow('after the app has started');
+    expect(() => router.addMiddleware(handler())).toThrow('after the app has started');
+  });
+
+  it('throws for nested routers and scoped middleware', () => {
+    const mounted = new Router();
+    mounted.addRouter('/admin', new Router());
+    const scoped = new Router();
+    scoped.addMiddleware('/admin', handler());
+
+    expect(() => compileRoutes(mounted)).toThrow("Mounting at '/admin' is not supported yet");
+    expect(() => compileRoutes(scoped)).toThrow("Mounting at '/admin' is not supported yet");
   });
 });

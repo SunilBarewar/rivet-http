@@ -68,7 +68,7 @@ export class Application {
   }
 
   public addMiddleware(handler: Handler) {
-    this.router.register(handler);
+    this.router.addMiddleware(handler);
   }
 
   public addNotFoundHandler(handler: NotFoundHandler) {
