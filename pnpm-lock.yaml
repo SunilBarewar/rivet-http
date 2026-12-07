@@ -32,6 +32,9 @@ importers:
 
   examples/basic:
     dependencies:
+      '@rivet/body-parser':
+        specifier: workspace:*
+        version: link:../../packages/body-parser
       rivet:
         specifier: workspace:*
         version: link:../../packages/rivet

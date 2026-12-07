@@ -20,7 +20,7 @@ Content-Type: application/json
     "name": "Sunil",
     "city": "none",
     "name": "Sunil",
-    "city": "none",
+    "city": "none"
 }
 
 ### Admin without token (401)
