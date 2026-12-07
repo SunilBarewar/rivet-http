@@ -117,6 +117,8 @@ The package also exports the `Router` class and these types for writing handlers
 | `app.listen(port, callback)`                   | Start the server                                                                                         |
 | `app.close()`                                  | Stop the server                                                                                          |
 
+Handlers can be `async`: an error thrown after an `await` (a rejected promise) reaches the error handler just like a synchronous throw.
+
 A route takes one or more handlers. They run in order after any middleware, and each one calls `next()` to pass to the next, so `app.post('/users', authenticate, validate, createUser)` works like route-specific middleware.
 
 Paths must start with `/`. Middleware and routes run in the order they were registered: a middleware applies only to routes registered after it. When no route matches, only middleware for every path runs (so loggers see 404s), then the 404 handler; scoped middleware does not run.
@@ -174,7 +176,6 @@ Rivet is a work in progress. It does not yet support:
 
 - Route parameters (`/users/:id`); paths must match exactly (the query string is ignored when matching)
 - Request body parsing (`req.body` is always `undefined`)
-- Errors from `async` handlers (only errors thrown synchronously reach the error handler)
 
 ## Project structure
 

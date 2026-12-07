@@ -56,4 +56,46 @@ describe('runChain', () => {
     expect(passed.error).toBe(boom);
     expect(calls).toEqual([]);
   });
+
+  it('passes a rejected async handler to done and stops the chain', async () => {
+    const boom = new Error('boom');
+    const calls: string[] = [];
+
+    const result = await run([
+      async () => {
+        await Promise.resolve();
+        throw boom;
+      },
+      () => calls.push('after reject'),
+    ]);
+
+    expect(result.error).toBe(boom);
+    expect(calls).toEqual([]);
+  });
+
+  it('continues when an async handler calls next after awaiting', async () => {
+    const calls: string[] = [];
+
+    await run([
+      async (_req, _res, next) => {
+        await Promise.resolve();
+        next();
+      },
+      () => calls.push('route'),
+    ]);
+
+    expect(calls).toEqual(['route']);
+  });
+
+  it('turns an undefined throw or rejection into an error', async () => {
+    const thrown = await run([
+      () => {
+        throw undefined;
+      },
+    ]);
+    const rejected = await run([() => Promise.reject(undefined)]);
+
+    expect(thrown.error).toBeInstanceOf(Error);
+    expect(rejected.error).toBeInstanceOf(Error);
+  });
 });

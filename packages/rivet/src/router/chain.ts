@@ -16,6 +16,8 @@ export function runChain(
 ) {
   let index = 0;
 
+  const fail = (error: unknown) => done(error ?? new Error('Handler failed without an error'));
+
   const next = (error?: unknown) => {
     if (error !== undefined) {
       done(error);
@@ -31,9 +33,12 @@ export function runChain(
     }
 
     try {
-      handler(req, res, next);
+      const result = handler(req, res, next);
+      if (result instanceof Promise) {
+        result.catch(fail);
+      }
     } catch (thrown) {
-      next(thrown);
+      fail(thrown);
     }
   };
 

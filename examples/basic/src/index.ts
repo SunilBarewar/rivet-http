@@ -4,7 +4,7 @@ import { adminRouter } from './routes/admin.ts';
 
 const app = rivet();
 
-app.addMiddleware((req, res, next) => {
+app.addMiddleware(async (req, res, next) => {
   console.log('Middlerware executed');
 
   next();
