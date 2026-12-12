@@ -12,6 +12,7 @@ Rivet has no runtime dependencies. It is written in TypeScript and runs directly
 - Nested routers mounted at a path
 - Query string parsing into `req.query`
 - Request body parsing into `req.body` with the `@rivet/body-parser` middleware
+- CORS headers and preflight handling with the `@rivet/cors` middleware
 - Response helpers: `res.json()`, `res.send()`, `res.sendFile()` and chainable `res.status()`
 - Custom error handler for errors thrown in routes or middleware
 - Custom 404 handler
@@ -216,11 +217,40 @@ app.post('/users', (req, res) => {
 
 The whole body is read into memory before the next handler runs, and there is no size limit yet.
 
+## CORS
+
+`@rivet/cors` is a separate package in this repo. Add it as middleware for every path, before your routes:
+
+```ts
+import rivet from 'rivet';
+import { cors } from '@rivet/cors';
+
+const app = rivet();
+
+app.addMiddleware(
+  cors({ origin: ['https://app.example.com', /\.example\.com$/], credentials: true }),
+);
+```
+
+| Option           | Default                                             | Meaning                                                                                                                                      |
+| ---------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `origin`         | `'*'`                                               | `'*'` for any origin, `true` to echo the request's origin, `false` for none, a string, a RegExp, an array of those, or `(origin) => boolean` |
+| `methods`        | `['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE']` | Sent in `access-control-allow-methods` on preflights                                                                                         |
+| `allowedHeaders` | The preflight's `access-control-request-headers`    | Sent in `access-control-allow-headers` on preflights                                                                                         |
+| `exposedHeaders` | `[]`                                                | Response headers the browser may read, sent in `access-control-expose-headers`                                                               |
+| `credentials`    | `false`                                             | Sends `access-control-allow-credentials: true`. Browsers reject credentials with `origin: '*'`, so pair it with a specific origin.           |
+| `maxAge`         | not sent                                            | Seconds the browser may cache a preflight, sent in `access-control-max-age`                                                                  |
+
+A preflight (an `OPTIONS` request with `access-control-request-method`) is answered with `204` and does not reach your routes. When the origin is not allowed, no CORS headers are set and the request carries on as usual, so the browser blocks the response.
+
+Rivet has no `OPTIONS` routes, so preflights only reach middleware added for every path. `addMiddleware('/api', cors())` adds the headers to `/api` responses but won't answer their preflights.
+
 ## Project structure
 
 ```
 packages/rivet/        The framework
 packages/body-parser/  Body parser middleware
+packages/cors/         CORS middleware
 examples/basic/        Example app using Rivet
 ```
 
