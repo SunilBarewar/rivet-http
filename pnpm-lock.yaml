@@ -45,6 +45,12 @@ importers:
         specifier: workspace:*
         version: link:../rivet
 
+  packages/cors:
+    devDependencies:
+      rivet:
+        specifier: workspace:*
+        version: link:../rivet
+
   packages/rivet: {}
 
 packages:
