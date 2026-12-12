@@ -11,6 +11,7 @@ Rivet has no runtime dependencies. It is written in TypeScript and runs directly
 - Middleware chain with `next()`, global or scoped to a path
 - Nested routers mounted at a path
 - Query string parsing into `req.query`
+- Request body parsing into `req.body` with the `@rivet/body-parser` middleware
 - Response helpers: `res.json()`, `res.send()`, `res.sendFile()` and chainable `res.status()`
 - Custom error handler for errors thrown in routes or middleware
 - Custom 404 handler
@@ -156,7 +157,7 @@ Routes are built once when `listen()` is called. Registering a route, middleware
 | ------------ | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `req.params` | `Record<string, string>`  | Route params, decoded. For `/users/:id` and `/users/hello%20world` it is `{ id: 'hello world' }`. A malformed escape like `%E0` goes to the error handler. |
 | `req.query`  | `Record<string, unknown>` | Query string parameters. For `/users?page=2` it is `{ page: '2' }`. Values are strings; a repeated key keeps the last value.                               |
-| `req.body`   | `unknown`                 | Reserved for the request body. Not filled in yet (see [Current limitations](#current-limitations)).                                                        |
+| `req.body`   | `unknown`                 | The request body, filled in by the [body parser](#body-parser) middleware. `undefined` without it.                                                         |
 
 ```ts
 // GET /users/42?page=2&sort=name
@@ -191,17 +192,36 @@ app.get('/', (req, res, next) => {
 
 `res.json()`, `res.send()` and `res.sendFile()` end the response, so call only one of them per request. Calling either after the response has been sent throws `ERR_HTTP_HEADERS_SENT`.
 
-## Current limitations
+## Body parser
 
-Rivet is a work in progress. It does not yet support:
+`@rivet/body-parser` is a separate package in this repo. Add it as middleware for every path so `req.body` is filled in before your routes run:
 
-- Request body parsing (`req.body` is always `undefined`)
+```ts
+import rivet from 'rivet';
+import { bodyParser } from '@rivet/body-parser';
+
+const app = rivet();
+
+app.addMiddleware(bodyParser());
+
+app.post('/users', (req, res) => {
+  res.status(201).json({ created: req.body });
+});
+```
+
+| `content-type`     | `req.body`                                                 |
+| ------------------ | ---------------------------------------------------------- |
+| `application/json` | The parsed JSON. Invalid JSON goes to the error handler.   |
+| Anything else      | The raw body as a string (`''` for a request with no body) |
+
+The whole body is read into memory before the next handler runs, and there is no size limit yet.
 
 ## Project structure
 
 ```
-packages/rivet/    The framework
-examples/basic/    Example app using Rivet
+packages/rivet/        The framework
+packages/body-parser/  Body parser middleware
+examples/basic/        Example app using Rivet
 ```
 
 ## Scripts
