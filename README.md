@@ -7,6 +7,7 @@ Rivet has no runtime dependencies. It is written in TypeScript and runs directly
 ## Features
 
 - Routing for `GET`, `POST`, `PUT`, `PATCH` and `DELETE`
+- Route params (`/users/:id`) and wildcards (`/files/*path`) in `req.params`
 - Middleware chain with `next()`, global or scoped to a path
 - Nested routers mounted at a path
 - Query string parsing into `req.query`
@@ -60,6 +61,11 @@ app.post('/users', (req, res) => {
 
 app.delete('/users', (req, res) => {
   res.send('Deleted');
+});
+
+// Route params
+app.get('/users/:id', (req, res) => {
+  res.json({ id: req.params.id }); // GET /users/42 -> { id: '42' }
 });
 
 // Nested router, mounted at /admin
@@ -125,6 +131,19 @@ Paths must start with `/`. Middleware and routes run in the order they were regi
 
 Routes are built once when `listen()` is called. Registering a route, middleware or router after that throws, and so does registering the same method and path twice.
 
+### Route paths
+
+| Syntax  | Example        | Matches                                     | `req.params`               |
+| ------- | -------------- | ------------------------------------------- | -------------------------- |
+| Static  | `/users/new`   | Exactly that path                           | `{}`                       |
+| `:name` | `/users/:id`   | One non-empty segment: `/users/42`          | `{ id: '42' }`             |
+| `*name` | `/files/*path` | The rest of the path: `/files/css/site.css` | `{ path: 'css/site.css' }` |
+
+- A `:` or `*` must start a segment, and a wildcard must be the last segment. Names use letters, digits and `_`, and can't be used twice in one path.
+- When more than one route could match, a static segment wins over a param, and a param wins over a wildcard, whatever the registration order. `/users/new` and `/users/:id` can both be registered, and `GET /users/new` runs the first.
+- Two params at the same position must have the same name: `/users/:id` together with `/users/:userId/posts` throws at startup.
+- Matching is strict about slashes: `/users/` doesn't match `/users`, and `/files/` doesn't match `/files/*path`.
+
 ### Router
 
 `new Router()` creates a router with the same methods as the app for routes and middleware: `get`, `post`, `put`, `patch`, `delete` (each taking one or more handlers), `addMiddleware` and `addRouter`. Paths inside a router are relative to where it is mounted, so a router can be mounted inside another router, or at more than one path.
@@ -133,14 +152,16 @@ Routes are built once when `listen()` is called. Registering a route, middleware
 
 `req` is an instance of Rivet's `Request` class, which extends Node's [`IncomingMessage`](https://nodejs.org/api/http.html#class-httpincomingmessage). Everything on `IncomingMessage` is available, such as `req.method`, `req.url` and `req.headers`, plus these fields:
 
-| Property    | Type                      | Description                                                                                                                  |
-| ----------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `req.query` | `Record<string, unknown>` | Query string parameters. For `/users?page=2` it is `{ page: '2' }`. Values are strings; a repeated key keeps the last value. |
-| `req.body`  | `unknown`                 | Reserved for the request body. Not filled in yet (see [Current limitations](#current-limitations)).                          |
+| Property     | Type                      | Description                                                                                                                                                |
+| ------------ | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `req.params` | `Record<string, string>`  | Route params, decoded. For `/users/:id` and `/users/hello%20world` it is `{ id: 'hello world' }`. A malformed escape like `%E0` goes to the error handler. |
+| `req.query`  | `Record<string, unknown>` | Query string parameters. For `/users?page=2` it is `{ page: '2' }`. Values are strings; a repeated key keeps the last value.                               |
+| `req.body`   | `unknown`                 | Reserved for the request body. Not filled in yet (see [Current limitations](#current-limitations)).                                                        |
 
 ```ts
-// GET /users?page=2&sort=name
-app.get('/users', (req, res) => {
+// GET /users/42?page=2&sort=name
+app.get('/users/:id', (req, res) => {
+  req.params; // { id: '42' }
   req.query; // { page: '2', sort: 'name' }
   req.method; // 'GET'
   req.headers['user-agent'];
@@ -174,7 +195,6 @@ app.get('/', (req, res, next) => {
 
 Rivet is a work in progress. It does not yet support:
 
-- Route parameters (`/users/:id`); paths must match exactly (the query string is ignored when matching)
 - Request body parsing (`req.body` is always `undefined`)
 
 ## Project structure
