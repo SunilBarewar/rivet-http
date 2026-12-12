@@ -39,7 +39,7 @@ export class Application {
     req.path = url.pathname;
     req.query = Object.fromEntries(url.searchParams);
 
-    const chain = findChain(this.compile(), req.method ?? '', req.path);
+    const { value: chain } = findChain(this.compile(), req.method ?? '', req.path);
 
     // If the chain runs out, nobody handled the request (404). If a handler
     // passed an error, use the error handler.

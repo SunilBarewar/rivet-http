@@ -1,10 +1,11 @@
-import { joinPaths, matchesPrefix, routeKey } from './match.ts';
+import { joinPaths, matchesPrefix } from './match.ts';
+import { RouteTree } from './route-tree.ts';
 import type { Router } from './router.ts';
 import type { Handler } from '../types.ts';
 
 export type CompiledRoutes = {
-  // Route key -> every handler to run for it, in order (middleware, then route).
-  routes: Map<string, Array<Handler>>;
+  // Method -> tree whose values are every handler to run, in order (middleware, then route).
+  trees: Map<string, RouteTree<Array<Handler>>>;
   // Middleware for every path ('/'), run before the 404 when no route matches.
   unmatched: Array<Handler>;
 };
@@ -15,7 +16,7 @@ type ScopedMiddleware = {
 };
 
 export function compileRoutes(root: Router): CompiledRoutes {
-  const routes = new Map<string, Array<Handler>>();
+  const trees = new Map<string, RouteTree<Array<Handler>>>();
   const unmatched: Array<Handler> = [];
 
   /*
@@ -51,20 +52,20 @@ export function compileRoutes(root: Router): CompiledRoutes {
       }
 
       const fullPath = joinPaths(prefix, layer.path);
-      const key = routeKey(layer.method, fullPath);
-      if (routes.has(key)) {
-        throw new Error(`Route ${key} is registered more than once`);
-      }
-
       const chain = middlewares
         .filter((middleware) => matchesPrefix(middleware.prefix, fullPath))
         .map((middleware) => middleware.handler);
 
-      routes.set(key, [...chain, ...layer.handlers]);
+      let tree = trees.get(layer.method);
+      if (!tree) {
+        tree = new RouteTree(layer.method);
+        trees.set(layer.method, tree);
+      }
+      tree.insert(fullPath, [...chain, ...layer.handlers]);
     }
   };
 
   walk(root, '', [], []);
 
-  return { routes, unmatched };
+  return { trees, unmatched };
 }

@@ -1,20 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { compileRoutes } from '../../src/router/compile.ts';
-import {
-  assertValidPath,
-  findChain,
-  joinPaths,
-  matchesPrefix,
-  routeKey,
-} from '../../src/router/match.ts';
+import { assertValidPath, findChain, joinPaths, matchesPrefix } from '../../src/router/match.ts';
 import { Router } from '../../src/router/router.ts';
 import type { Handler } from '../../src/types.ts';
-
-describe('routeKey', () => {
-  it('combines method and path', () => {
-    expect(routeKey('GET', '/users')).toBe('GET /users');
-  });
-});
 
 describe('joinPaths', () => {
   it.each([
@@ -98,20 +86,20 @@ describe('findChain', () => {
   it('returns the compiled chain for a matching route', () => {
     const { compiled, logger, auth, dashboard } = setup();
 
-    expect(findChain(compiled, 'GET', '/admin/dashboard')).toEqual([logger, auth, dashboard]);
+    expect(findChain(compiled, 'GET', '/admin/dashboard').value).toEqual([logger, auth, dashboard]);
   });
 
   it('runs only middleware for every path when no route matches', () => {
     const { compiled, logger, timer } = setup();
 
-    expect(findChain(compiled, 'GET', '/admin/nope')).toEqual([logger, timer]);
-    expect(findChain(compiled, 'GET', '/blog')).toEqual([logger, timer]);
+    expect(findChain(compiled, 'GET', '/admin/nope').value).toEqual([logger, timer]);
+    expect(findChain(compiled, 'GET', '/blog').value).toEqual([logger, timer]);
   });
 
   it('treats a known path with the wrong method as unmatched', () => {
     const { compiled, logger, timer } = setup();
 
-    expect(findChain(compiled, 'POST', '/admin/dashboard')).toEqual([logger, timer]);
+    expect(findChain(compiled, 'POST', '/admin/dashboard').value).toEqual([logger, timer]);
   });
 
   it('counts middleware in a router mounted at / as every-path middleware', () => {
@@ -122,6 +110,6 @@ describe('findChain', () => {
     shared.addMiddleware(cors);
     app.addRouter('/', shared);
 
-    expect(findChain(compileRoutes(app), 'GET', '/nope')).toEqual([cors]);
+    expect(findChain(compileRoutes(app), 'GET', '/nope').value).toEqual([cors]);
   });
 });

@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { compileRoutes } from '../../src/router/compile.ts';
+import { compileRoutes, type CompiledRoutes } from '../../src/router/compile.ts';
 import { Router } from '../../src/router/router.ts';
 import type { Handler } from '../../src/types.ts';
 
 const handler = (): Handler => () => {};
+
+const chainFor = (compiled: CompiledRoutes, method: string, path: string) =>
+  compiled.trees.get(method)?.search(path)?.value;
 
 describe('compileRoutes', () => {
   it('gives a route only the middleware registered before it', () => {
@@ -18,11 +21,11 @@ describe('compileRoutes', () => {
     router.addMiddleware(logger);
     router.get('/c', c);
 
-    const { routes } = compileRoutes(router);
+    const compiled = compileRoutes(router);
 
-    expect(routes.get('GET /a')).toEqual([a]);
-    expect(routes.get('GET /b')).toEqual([b]);
-    expect(routes.get('GET /c')).toEqual([logger, c]);
+    expect(chainFor(compiled, 'GET', '/a')).toEqual([a]);
+    expect(chainFor(compiled, 'GET', '/b')).toEqual([b]);
+    expect(chainFor(compiled, 'GET', '/c')).toEqual([logger, c]);
   });
 
   it('keeps middleware in registration order', () => {
@@ -35,18 +38,20 @@ describe('compileRoutes', () => {
     router.addMiddleware(second);
     router.get('/x', route);
 
-    expect(compileRoutes(router).routes.get('GET /x')).toEqual([first, second, route]);
+    expect(chainFor(compileRoutes(router), 'GET', '/x')).toEqual([first, second, route]);
   });
 
-  it('keys routes by method and exact path', () => {
+  it('builds one tree per method and matches paths exactly', () => {
     const router = new Router();
     router.get('/users', handler());
     router.post('/users', handler());
 
-    const { routes } = compileRoutes(router);
+    const compiled = compileRoutes(router);
 
-    expect([...routes.keys()]).toEqual(['GET /users', 'POST /users']);
-    expect(routes.get('GET /users/')).toBeUndefined();
+    expect([...compiled.trees.keys()]).toEqual(['GET', 'POST']);
+    expect(chainFor(compiled, 'GET', '/users')).toBeDefined();
+    expect(chainFor(compiled, 'POST', '/users')).toBeDefined();
+    expect(chainFor(compiled, 'GET', '/users/')).toBeUndefined();
   });
 
   it('collects middleware for every path for unmatched requests', () => {
@@ -89,12 +94,12 @@ describe('compileRoutes', () => {
     router.get('/blog', blog);
     router.get('/administrator', administrator);
 
-    const { routes, unmatched } = compileRoutes(router);
+    const compiled = compileRoutes(router);
 
-    expect(routes.get('GET /admin/dashboard')).toEqual([auth, dashboard]);
-    expect(routes.get('GET /blog')).toEqual([blog]);
-    expect(routes.get('GET /administrator')).toEqual([administrator]);
-    expect(unmatched).toEqual([]);
+    expect(chainFor(compiled, 'GET', '/admin/dashboard')).toEqual([auth, dashboard]);
+    expect(chainFor(compiled, 'GET', '/blog')).toEqual([blog]);
+    expect(chainFor(compiled, 'GET', '/administrator')).toEqual([administrator]);
+    expect(compiled.unmatched).toEqual([]);
   });
 
   it('puts every route handler after the middleware, in order', () => {
@@ -107,7 +112,7 @@ describe('compileRoutes', () => {
     router.addMiddleware(logger);
     router.post('/users', authenticate, validate, create);
 
-    expect(compileRoutes(router).routes.get('POST /users')).toEqual([
+    expect(chainFor(compileRoutes(router), 'POST', '/users')).toEqual([
       logger,
       authenticate,
       validate,
@@ -139,16 +144,12 @@ describe('compileRoutes with nested routers', () => {
     app.addRouter('/admin', admin);
     app.get('/health', health);
 
-    const { routes, unmatched } = compileRoutes(app);
+    const compiled = compileRoutes(app);
 
-    expect(routes).toEqual(
-      new Map([
-        ['GET /admin/dashboard', [logger, auth, dashboard]],
-        ['GET /admin/users/list', [logger, auth, list]],
-        ['GET /health', [logger, health]],
-      ]),
-    );
-    expect(unmatched).toEqual([logger]);
+    expect(chainFor(compiled, 'GET', '/admin/dashboard')).toEqual([logger, auth, dashboard]);
+    expect(chainFor(compiled, 'GET', '/admin/users/list')).toEqual([logger, auth, list]);
+    expect(chainFor(compiled, 'GET', '/health')).toEqual([logger, health]);
+    expect(compiled.unmatched).toEqual([logger]);
   });
 
   it("doesn't leak a child router's middleware to the parent", () => {
@@ -162,7 +163,7 @@ describe('compileRoutes with nested routers', () => {
     app.addRouter('/admin', admin);
     app.get('/health', health);
 
-    expect(compileRoutes(app).routes.get('GET /health')).toEqual([health]);
+    expect(chainFor(compileRoutes(app), 'GET', '/health')).toEqual([health]);
   });
 
   it("doesn't apply parent middleware registered after the mount", () => {
@@ -175,7 +176,7 @@ describe('compileRoutes with nested routers', () => {
     app.addRouter('/admin', admin);
     app.addMiddleware(timer);
 
-    expect(compileRoutes(app).routes.get('GET /admin/dashboard')).toEqual([dashboard]);
+    expect(chainFor(compileRoutes(app), 'GET', '/admin/dashboard')).toEqual([dashboard]);
   });
 
   it('keeps registration order inside a child router', () => {
@@ -190,10 +191,10 @@ describe('compileRoutes with nested routers', () => {
     admin.get('/b', b);
     app.addRouter('/admin', admin);
 
-    const { routes } = compileRoutes(app);
+    const compiled = compileRoutes(app);
 
-    expect(routes.get('GET /admin/a')).toEqual([a]);
-    expect(routes.get('GET /admin/b')).toEqual([auth, b]);
+    expect(chainFor(compiled, 'GET', '/admin/a')).toEqual([a]);
+    expect(chainFor(compiled, 'GET', '/admin/b')).toEqual([auth, b]);
   });
 
   it('gives a router mounted twice the middleware of each parent', () => {
@@ -211,10 +212,10 @@ describe('compileRoutes with nested routers', () => {
     app.addRouter('/admin', admin);
     app.addRouter('/staff', staff);
 
-    const { routes } = compileRoutes(app);
+    const compiled = compileRoutes(app);
 
-    expect(routes.get('GET /admin/users/list')).toEqual([adminAuth, list]);
-    expect(routes.get('GET /staff/list')).toEqual([staffAuth, list]);
+    expect(chainFor(compiled, 'GET', '/admin/users/list')).toEqual([adminAuth, list]);
+    expect(chainFor(compiled, 'GET', '/staff/list')).toEqual([staffAuth, list]);
   });
 
   it("maps a child's '/' route to the mount path", () => {
@@ -225,7 +226,10 @@ describe('compileRoutes with nested routers', () => {
     admin.get('/', index);
     app.addRouter('/admin', admin);
 
-    expect([...compileRoutes(app).routes.keys()]).toEqual(['GET /admin']);
+    const compiled = compileRoutes(app);
+
+    expect(chainFor(compiled, 'GET', '/admin')).toEqual([index]);
+    expect(chainFor(compiled, 'GET', '/admin/')).toBeUndefined();
   });
 
   it('includes routes added to a child after it was mounted', () => {
@@ -236,7 +240,7 @@ describe('compileRoutes with nested routers', () => {
     app.addRouter('/admin', admin);
     admin.get('/late', late);
 
-    expect(compileRoutes(app).routes.get('GET /admin/late')).toEqual([late]);
+    expect(chainFor(compileRoutes(app), 'GET', '/admin/late')).toEqual([late]);
   });
 
   it('throws on a duplicate route across routers', () => {

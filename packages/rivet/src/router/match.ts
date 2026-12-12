@@ -1,14 +1,11 @@
 import type { CompiledRoutes } from './compile.ts';
+import type { RouteMatch } from './route-tree.ts';
 import type { Handler } from '../types.ts';
 
 /*
   Paths are expected to start with '/'.
   An empty prefix ('') means the root.
 */
-
-export function routeKey(method: string, path: string): string {
-  return `${method} ${path}`;
-}
 
 export function assertValidPath(path: string) {
   if (!path.startsWith('/')) {
@@ -54,6 +51,6 @@ export function findChain(
   compiled: CompiledRoutes,
   method: string,
   path: string,
-): ReadonlyArray<Handler> {
-  return compiled.routes.get(routeKey(method, path)) ?? compiled.unmatched;
+): RouteMatch<ReadonlyArray<Handler>> {
+  return compiled.trees.get(method)?.search(path) ?? { value: compiled.unmatched, params: {} };
 }
