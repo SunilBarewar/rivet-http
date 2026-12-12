@@ -19,6 +19,15 @@ const defaultNotFoundHandler: NotFoundHandler = (req, res) => {
   });
 };
 
+// Throws a URIError on a malformed escape like '%E0'.
+function decodeParams(params: Record<string, string>): Record<string, string> {
+  const decoded: Record<string, string> = {};
+  for (const [name, raw] of Object.entries(params)) {
+    decoded[name] = decodeURIComponent(raw);
+  }
+  return decoded;
+}
+
 export class Application {
   private server: Server<typeof Request, typeof Response>;
   private router: Router = new Router();
@@ -39,7 +48,14 @@ export class Application {
     req.path = url.pathname;
     req.query = Object.fromEntries(url.searchParams);
 
-    const { value: chain } = findChain(this.compile(), req.method ?? '', req.path);
+    const { value: chain, params } = findChain(this.compile(), req.method ?? '', req.path);
+
+    try {
+      req.params = decodeParams(params);
+    } catch (error) {
+      this.errorHandler(error, req, res);
+      return;
+    }
 
     // If the chain runs out, nobody handled the request (404). If a handler
     // passed an error, use the error handler.

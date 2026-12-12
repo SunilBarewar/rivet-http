@@ -112,4 +112,21 @@ describe('findChain', () => {
 
     expect(findChain(compileRoutes(app), 'GET', '/nope').value).toEqual([cors]);
   });
+
+  it('returns the params of a dynamic route', () => {
+    const app = new Router();
+    const show = handler();
+    app.get('/users/:id', show);
+
+    expect(findChain(compileRoutes(app), 'GET', '/users/42')).toEqual({
+      value: [show],
+      params: { id: '42' },
+    });
+  });
+
+  it('returns no params when nothing matches', () => {
+    const { compiled } = setup();
+
+    expect(findChain(compiled, 'GET', '/nope').params).toEqual({});
+  });
 });
