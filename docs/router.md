@@ -389,9 +389,14 @@ next(error?):
         done()                     // chain ran out
         return
     try:
-        handler(req, res, next)
+        result = handler(req, res, next)
+        if result is a promise:
+            on rejection: fail(reason)
     catch thrown:
-        next(thrown)
+        fail(thrown)
+
+fail(error):
+    done(error, or a new Error if error is undefined)
 
 next()                             // start the chain
 ```
@@ -404,7 +409,8 @@ next()                             // start the chain
 | Responds and does not call `next`         | The chain stops. `done` is never called.                 |
 | Calls `next()` and it is the last handler | `done()` is called with no error                         |
 | Calls `next(error)`                       | The rest of the list is skipped; `done(error)` is called |
-| Throws synchronously                      | Caught and treated as `next(thrown)`                     |
+| Throws synchronously                      | Caught and passed to `done` as an error                  |
+| Is `async` and its promise rejects        | Caught and passed to `done` as an error                  |
 
 ### What `done` means
 
@@ -417,8 +423,8 @@ next()                             // start the chain
 
 ### Known edge cases
 
-- **Errors in async handlers are not caught.** Only synchronous throws reach the `catch`. A rejected promise never calls `next`.
-- **Throwing `undefined` is treated as "continue".** The check is `error !== undefined`, so `throw undefined` or `next(undefined)` moves to the next handler instead of reporting an error.
+- **Async errors are caught only through the returned promise.** A rejection from an `async` handler reaches `done`. An error thrown later in a plain callback (a timer, an event listener) that doesn't call `next(error)` is not caught.
+- **`next(undefined)` means "continue".** The check is `error !== undefined`, so it moves to the next handler like `next()`. A thrown or rejected `undefined` is still reported: `fail` replaces it with `Error('Handler failed without an error')`.
 - **Calling `next` twice** is not guarded against. `index` moves forward on every call, so the second call runs the handler after the one the first call ran. Both run, and the chain skips ahead.
 
 ## 8. Request lifecycle
