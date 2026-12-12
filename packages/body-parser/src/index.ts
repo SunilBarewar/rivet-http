@@ -1,9 +1,17 @@
 import type { Handler } from 'rivet';
 
+/*
+  'application/json'                  -> 'application/json'
+  'Application/JSON; charset=utf-8'   -> 'application/json'
+*/
+function mediaType(contentType: string | undefined): string {
+  return (contentType ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
+}
+
 export const bodyParser = (): Handler => {
   return (req, _res, next) => {
     const chunks: Buffer[] = [];
-    const contentType = req.headers['content-type'];
+    const contentType = mediaType(req.headers['content-type']);
 
     req.on('data', (chunk: Buffer) => {
       chunks.push(chunk);

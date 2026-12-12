@@ -209,10 +209,10 @@ app.post('/users', (req, res) => {
 });
 ```
 
-| `content-type`     | `req.body`                                                 |
-| ------------------ | ---------------------------------------------------------- |
-| `application/json` | The parsed JSON. Invalid JSON goes to the error handler.   |
-| Anything else      | The raw body as a string (`''` for a request with no body) |
+| `content-type`                                                 | `req.body`                                                 |
+| -------------------------------------------------------------- | ---------------------------------------------------------- |
+| `application/json` (any case, with or without `; charset=...`) | The parsed JSON. Invalid JSON goes to the error handler.   |
+| Anything else                                                  | The raw body as a string (`''` for a request with no body) |
 
 The whole body is read into memory before the next handler runs, and there is no size limit yet.
 
